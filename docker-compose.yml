@@ -1,0 +1,15 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: simpleprep-db
+    environment:
+      POSTGRES_USER: simpleprep
+      POSTGRES_PASSWORD: dev_only_password
+      POSTGRES_DB: simpleprep
+    ports:
+      - "5432:5432"
+    volumes:
+      - simpleprep-db:/var/lib/postgresql/data
+
+volumes:
+  simpleprep-db:
