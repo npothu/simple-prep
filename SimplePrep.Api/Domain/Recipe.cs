@@ -9,5 +9,5 @@ public class Recipe
     public DateTime UpdatedAt { get; set; }
     public List<RecipeIngredient> Ingredients { get; set; } = new List<RecipeIngredient>();
     public List<RecipeStep> Steps { get; set; } = new List<RecipeStep>();
-    public String[] Tags { get; set; } = [];
+    public string[] Tags { get; set; } = [];
 }

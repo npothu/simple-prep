@@ -34,6 +34,10 @@ namespace SimplePrep.Api.Migrations
                     b.Property<int>("Servings")
                         .HasColumnType("integer");
 
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
