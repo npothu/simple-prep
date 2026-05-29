@@ -1,0 +1,143 @@
+@SimplePrep.Api_HostAddress = http://localhost:5072
+
+###
+# Shopping lists: list all
+
+GET {{SimplePrep.Api_HostAddress}}/api/lists
+Accept: application/json
+
+###
+# Shopping lists: create a test list
+# @name createShoppingList
+
+POST {{SimplePrep.Api_HostAddress}}/api/lists
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "HTTP Test Pantry Staples",
+  "items": [
+    {
+      "name": "rice",
+      "quantity": 2,
+      "unit": "lb",
+      "productLine": null,
+      "sortOrder": 0
+    },
+    {
+      "name": "black beans",
+      "quantity": 4,
+      "unit": "can",
+      "productLine": "Goya",
+      "sortOrder": 1
+    }
+  ]
+}
+
+###
+# If your .http runner supports response variables, these should resolve after running createShoppingList.
+# If not, paste values from the create response here manually.
+
+@shoppingListId = {{createShoppingList.response.body.$.id}}
+@shoppingListItemId = {{createShoppingList.response.body.$.items[0].id}}
+
+###
+# Shopping lists: get by id
+
+GET {{SimplePrep.Api_HostAddress}}/api/lists/{{shoppingListId}}
+Accept: application/json
+
+###
+# Shopping lists: full replacement update
+# Keeps the first item by ID, omits the second item, and creates one new item with null ID.
+
+PUT {{SimplePrep.Api_HostAddress}}/api/lists/{{shoppingListId}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "HTTP Test Pantry Staples - Updated",
+  "items": [
+    {
+      "id": "{{shoppingListItemId}}",
+      "name": "jasmine rice",
+      "quantity": 5,
+      "unit": "lb",
+      "productLine": null,
+      "sortOrder": 1
+    },
+    {
+      "id": null,
+      "name": "olive oil",
+      "quantity": 1,
+      "unit": "bottle",
+      "productLine": null,
+      "sortOrder": 0
+    }
+  ]
+}
+
+###
+# Shopping lists: validation failure should return 400
+
+POST {{SimplePrep.Api_HostAddress}}/api/lists
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "",
+  "items": [
+    {
+      "name": "",
+      "quantity": -1,
+      "unit": "",
+      "productLine": null,
+      "sortOrder": -1
+    }
+  ]
+}
+
+###
+# Shopping lists: missing list should return 404
+
+GET {{SimplePrep.Api_HostAddress}}/api/lists/00000000-0000-0000-0000-000000000000
+Accept: application/json
+
+###
+# Shopping lists: alien child ID in PUT should return 400
+
+PUT {{SimplePrep.Api_HostAddress}}/api/lists/{{shoppingListId}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "HTTP Test Pantry Staples - Alien Child",
+  "items": [
+    {
+      "id": "11111111-1111-1111-1111-111111111111",
+      "name": "jasmine rice",
+      "quantity": 5,
+      "unit": "lb",
+      "productLine": null,
+      "sortOrder": 0
+    }
+  ]
+}
+
+###
+# Shopping lists: delete
+
+DELETE {{SimplePrep.Api_HostAddress}}/api/lists/{{shoppingListId}}
+Accept: application/json
+
+###
+# Shopping lists: get after delete should return 404
+
+GET {{SimplePrep.Api_HostAddress}}/api/lists/{{shoppingListId}}
+Accept: application/json
+
+###
+# Shopping lists: repeated delete should return 404
+
+DELETE {{SimplePrep.Api_HostAddress}}/api/lists/{{shoppingListId}}
+Accept: application/json

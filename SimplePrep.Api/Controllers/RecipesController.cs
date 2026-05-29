@@ -3,7 +3,6 @@ using SimplePrep.Api.Domain;
 using SimplePrep.Api.Dtos;
 namespace SimplePrep.Api.Controllers;
 
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using SimplePrep.Api.Data;
 
@@ -170,29 +169,6 @@ public class RecipesController : ControllerBase
 
 
 
-        var ingredientResponses = recipe.Ingredients
-            .OrderBy(i => i.SortOrder)
-            .Select(i => new RecipeIngredientResponse(
-                i.Id,
-                i.Name,
-                i.Quantity,
-                i.Unit,
-                i.ProductLine,
-                i.SortOrder))
-            .ToList();
-
-
-        var ingredientIds = recipe.Ingredients
-            .OrderBy(i => i.SortOrder)
-            .Select(i => i.Id)
-            .ToList();
-
-        var stepIds = recipe.Steps
-            .OrderBy(i => i.SortOrder)
-            .Select(i => i.Id)
-            .ToList();
-
-
         // loop through and validate ingredient and steps have a valid exising ID or a null ID.
         // null ids mean the ingredient / step is new, which is fine. if they are are alien, 
         // then it is a bad request as only server creates ids / steps/ingred. shouldn't jump between recipes.
@@ -216,7 +192,6 @@ public class RecipesController : ControllerBase
                     ProductLine = iDto.ProductLine,
                     SortOrder = iDto.SortOrder
                 };
-                recipe.Ingredients.Add(newIng);
                 db.Set<RecipeIngredient>().Add(newIng);
                 incomingIngredientIds.Add(newIng.Id);
             }
@@ -239,7 +214,7 @@ public class RecipesController : ControllerBase
         var toRemoveIngredients = recipe.Ingredients.Where(i => !incomingIngredientIds.Contains(i.Id)).ToList();
         foreach (var rem in toRemoveIngredients)
         {
-            db.Remove(rem);
+            db.Set<RecipeIngredient>().Remove(rem);
         }
 
         foreach (var sDto in req.Steps.OrderBy(s => s.SortOrder))
@@ -253,7 +228,6 @@ public class RecipesController : ControllerBase
                     Content = sDto.Content,
                     SortOrder = sDto.SortOrder
                 };
-                recipe.Steps.Add(newStep);
                 db.Set<RecipeStep>().Add(newStep);
                 incomingStepIds.Add(newStep.Id);
             }
@@ -273,7 +247,7 @@ public class RecipesController : ControllerBase
         var toRemoveSteps = recipe.Steps.Where(s => !incomingStepIds.Contains(s.Id)).ToList();
         foreach (var rem in toRemoveSteps)
         {
-            db.Remove(rem);
+            db.Set<RecipeStep>().Remove(rem);
         }
 
         // Persist changes and return fresh response
@@ -283,6 +257,19 @@ public class RecipesController : ControllerBase
         recipe.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
+
+        recipe = await db.Recipes
+            .AsNoTracking()
+            .Include(s => s.Ingredients)
+            .Include(s => s.Steps)
+            .FirstOrDefaultAsync(s => s.Id == id);
+
+        if (recipe is null)
+        {
+            return Problem(
+                title: "Recipe update could not be verified.",
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
 
         var ingredientResponsesFinal = recipe.Ingredients
             .OrderBy(i => i.SortOrder)
@@ -317,7 +304,7 @@ public class RecipesController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Deleted(Guid id)
+    public async Task<IActionResult> Delete(Guid id)
     {
         var recipe = await db.Recipes
             .Include(r => r.Ingredients)
