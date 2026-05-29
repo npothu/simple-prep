@@ -2,8 +2,8 @@ using System.ComponentModel.DataAnnotations;
 namespace SimplePrep.Api.Dtos;
 
 public record UpdateRecipeRequest(
-	[property: Required, StringLength(200)] string Title,
-	[property: Range(1, 100)] int Servings,
-	[property: Required] List<CreateRecipeIngredientRequest> Ingredients,
-	[property: Required] List<CreateRecipeStepRequest> Steps,
-	[property: Required] string[] Tags);
+	[Required, StringLength(200)] string Title,
+	[Range(1, 100)] int Servings,
+	[Required] List<UpdateRecipeIngredientRequest> Ingredients,
+	[Required] List<UpdateRecipeStepRequest> Steps,
+	[Required] string[] Tags);

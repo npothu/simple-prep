@@ -1,6 +1,161 @@
 @SimplePrep.Api_HostAddress = http://localhost:5072
 
-GET {{SimplePrep.Api_HostAddress}}/weatherforecast/
+###
+# Recipes: list all
+
+GET {{SimplePrep.Api_HostAddress}}/api/recipes
 Accept: application/json
 
 ###
+
+# Recipes: create a test recipe
+# @name createRecipe
+
+POST {{SimplePrep.Api_HostAddress}}/api/recipes
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "HTTP Test Tacos",
+  "servings": 4,
+  "ingredients": [
+    {
+      "name": "beans",
+      "quantity": 1,
+      "unit": "lb",
+      "productLine": null,
+      "sortOrder": 0
+    },
+    {
+      "name": "tortillas",
+      "quantity": 8,
+      "unit": "each",
+      "productLine": "Mission",
+      "sortOrder": 1
+    }
+  ],
+  "steps": [
+    {
+      "sortOrder": 0,
+      "content": "Mix the beans."
+    },
+    {
+      "sortOrder": 1,
+      "content": "Warm the tortillas."
+    }
+  ],
+  "tags": ["test", "dinner"]
+}
+
+###
+
+@recipeId = {{createRecipe.response.body.$.id}}
+@ingredientId = {{createRecipe.response.body.$.ingredients[0].id}}
+@stepId = {{createRecipe.response.body.$.steps[0].id}}
+
+###
+# Recipes: get by id
+
+GET {{SimplePrep.Api_HostAddress}}/api/recipes/{{recipeId}}
+Accept: application/json
+
+###
+# Recipes: full replacement update
+# Keeps the first ingredient and first step by ID, omits the second ingredient/step,
+# and creates one new ingredient/step with null IDs.
+
+PUT {{SimplePrep.Api_HostAddress}}/api/recipes/{{recipeId}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "HTTP Test Tacos - Updated",
+  "servings": 6,
+  "ingredients": [
+    {
+      "id": "{{ingredientId}}",
+      "name": "beans",
+      "quantity": 1.5,
+      "unit": "lb",
+      "productLine": null,
+      "sortOrder": 1
+    },
+    {
+      "id": null,
+      "name": "shredded cheddar",
+      "quantity": 8,
+      "unit": "oz",
+      "productLine": null,
+      "sortOrder": 0
+    }
+  ],
+  "steps": [
+    {
+      "id": "{{stepId}}",
+      "sortOrder": 1,
+      "content": "Mix the beans and season it."
+    },
+    {
+      "id": null,
+      "sortOrder": 0,
+      "content": "Prep the toppings."
+    }
+  ],
+  "tags": ["test", "dinner", "updated"]
+}
+
+###
+# Recipes: validation failure should return 400
+
+POST {{SimplePrep.Api_HostAddress}}/api/recipes
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "",
+  "servings": 0,
+  "ingredients": [],
+  "steps": [],
+  "tags": []
+}
+
+###
+# Recipes: missing recipe should return 404
+
+GET {{SimplePrep.Api_HostAddress}}/api/recipes/00000000-0000-0000-0000-000000000000
+Accept: application/json
+
+
+###
+# Recipes: alien child ID in PUT should return 400
+
+PUT {{SimplePrep.Api_HostAddress}}/api/recipes/{{recipeId}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "HTTP Test Tacos - Alien Child",
+  "servings": 6,
+  "ingredients": [
+    {
+      "id": "11111111-1111-1111-1111-111111111111",
+      "name": "ground beef",
+      "quantity": 1,
+      "unit": "lb",
+      "productLine": null,
+      "sortOrder": 0
+    }
+  ],
+  "steps": [
+    {
+      "id": "{{stepId}}",
+      "sortOrder": 0,
+      "content": "This existing step is valid, but the ingredient ID is not."
+    }
+  ],
+  "tags": ["test"]
+}
+###
+DELETE {{SimplePrep.Api_HostAddress}}/api/recipes/{{recipeId}} 
+Accept: application/json
+

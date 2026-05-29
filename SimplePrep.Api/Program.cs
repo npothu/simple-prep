@@ -61,11 +61,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
         context.SaveChanges();
     });
-
 });
-
-
-
 
 var app = builder.Build();
 
