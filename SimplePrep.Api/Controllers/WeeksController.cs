@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SimplePrep.Api.Data;
 using SimplePrep.Api.Domain;
 using SimplePrep.Api.Dtos;
+using SimplePrep.Api.Services.Aggregation;
 
 namespace SimplePrep.Api.Controllers;
 
@@ -13,10 +14,12 @@ public class WeeksController : ControllerBase
     private static readonly DayOfWeek WeekStartDay = DayOfWeek.Sunday;
     private static readonly DayOfWeek PlanningRolloverDay = DayOfWeek.Friday;
     private readonly AppDbContext db;
+    private readonly IWeeklyAggregationService aggregationService;
 
-    public WeeksController(AppDbContext _db)
+    public WeeksController(AppDbContext _db, IWeeklyAggregationService _aggregationService)
     {
         db = _db;
+        aggregationService = _aggregationService;
     }
 
     [HttpGet("current")]
@@ -232,6 +235,27 @@ public class WeeksController : ControllerBase
         await db.SaveChangesAsync();
 
         return NoContent();
+    }
+
+    [HttpGet("{weekId:guid}/aggregated")]
+    public async Task<ActionResult<AggregationResult>> GetAggregated(Guid weekId)
+    {
+        try
+        {
+            var result = await aggregationService.AggregateWeekAsync(weekId);
+
+            if (result is null)
+                return NotFound();
+
+            return Ok(result);
+        }
+        catch (NotImplementedException ex)
+        {
+            return Problem(
+                title: "Aggregation calculation is not implemented yet.",
+                detail: ex.Message,
+                statusCode: StatusCodes.Status501NotImplemented);
+        }
     }
 
     private async Task<WeeklyPlan> GetOrCreateWeekAsync(DateOnly weekStartDate)

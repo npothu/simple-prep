@@ -2,12 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SimplePrep.Api.Data;
 using SimplePrep.Api.Domain;
+using SimplePrep.Api.Services.Aggregation;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
 builder.Services.AddControllers();
+builder.Services.AddScoped<IWeeklyAggregationService, WeeklyAggregationService>();
+builder.Services.AddScoped<IAggregationCalculator, AggregationCalculator>();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
