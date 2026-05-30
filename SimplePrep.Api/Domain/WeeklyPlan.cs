@@ -1,0 +1,12 @@
+namespace SimplePrep.Api.Domain;
+
+public class WeeklyPlan
+{
+    public Guid Id { get; set; }
+    public DateOnly WeekStartDate { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public List<WeeklyPlanMeal> Meals { get; set; } = new List<WeeklyPlanMeal>();
+    public List<WeeklyPlanList> Lists { get; set; } = new List<WeeklyPlanList>();
+    public List<WeeklyPlanQuickAdd> QuickAdds { get; set; } = new List<WeeklyPlanQuickAdd>();
+}

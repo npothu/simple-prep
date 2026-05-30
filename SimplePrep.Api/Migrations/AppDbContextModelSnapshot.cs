@@ -194,6 +194,121 @@ namespace SimplePrep.Api.Migrations
                     b.ToTable("stores", (string)null);
                 });
 
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("WeekStartDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WeekStartDate")
+                        .IsUnique();
+
+                    b.ToTable("weekly_plans", (string)null);
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlanList", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ShoppingListId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WeeklyPlanId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShoppingListId");
+
+                    b.HasIndex("WeeklyPlanId", "ShoppingListId")
+                        .IsUnique();
+
+                    b.ToTable("weekly_plan_lists", (string)null);
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlanMeal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DefaultStoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RecipeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ServingMultiplier")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)");
+
+                    b.Property<Guid>("WeeklyPlanId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefaultStoreId");
+
+                    b.HasIndex("RecipeId");
+
+                    b.HasIndex("WeeklyPlanId", "RecipeId")
+                        .IsUnique();
+
+                    b.ToTable("weekly_plan_meals", (string)null);
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlanQuickAdd", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProductLine")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("numeric(9,3)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("WeeklyPlanId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("WeeklyPlanId");
+
+                    b.ToTable("weekly_plan_quick_adds", (string)null);
+                });
+
             modelBuilder.Entity("SimplePrep.Api.Domain.RecipeIngredient", b =>
                 {
                     b.HasOne("SimplePrep.Api.Domain.Recipe", "Recipe")
@@ -227,6 +342,71 @@ namespace SimplePrep.Api.Migrations
                     b.Navigation("ShoppingList");
                 });
 
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlanList", b =>
+                {
+                    b.HasOne("SimplePrep.Api.Domain.ShoppingList", "ShoppingList")
+                        .WithMany()
+                        .HasForeignKey("ShoppingListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SimplePrep.Api.Domain.WeeklyPlan", "WeeklyPlan")
+                        .WithMany("Lists")
+                        .HasForeignKey("WeeklyPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ShoppingList");
+
+                    b.Navigation("WeeklyPlan");
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlanMeal", b =>
+                {
+                    b.HasOne("SimplePrep.Api.Domain.Store", "DefaultStore")
+                        .WithMany()
+                        .HasForeignKey("DefaultStoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SimplePrep.Api.Domain.Recipe", "Recipe")
+                        .WithMany()
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SimplePrep.Api.Domain.WeeklyPlan", "WeeklyPlan")
+                        .WithMany("Meals")
+                        .HasForeignKey("WeeklyPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DefaultStore");
+
+                    b.Navigation("Recipe");
+
+                    b.Navigation("WeeklyPlan");
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlanQuickAdd", b =>
+                {
+                    b.HasOne("SimplePrep.Api.Domain.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SimplePrep.Api.Domain.WeeklyPlan", "WeeklyPlan")
+                        .WithMany("QuickAdds")
+                        .HasForeignKey("WeeklyPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Store");
+
+                    b.Navigation("WeeklyPlan");
+                });
+
             modelBuilder.Entity("SimplePrep.Api.Domain.Recipe", b =>
                 {
                     b.Navigation("Ingredients");
@@ -237,6 +417,15 @@ namespace SimplePrep.Api.Migrations
             modelBuilder.Entity("SimplePrep.Api.Domain.ShoppingList", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlan", b =>
+                {
+                    b.Navigation("Lists");
+
+                    b.Navigation("Meals");
+
+                    b.Navigation("QuickAdds");
                 });
 #pragma warning restore 612, 618
         }

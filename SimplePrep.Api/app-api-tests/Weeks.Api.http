@@ -1,0 +1,233 @@
+@SimplePrep.Api_HostAddress = http://localhost:5072
+@storeId = 39cb6ce8-7b74-4a12-a13e-6066dcfa863f
+@alternateStoreId = 8e69be87-2227-4abf-bf38-64e2d63f724a
+@weekStartDate = 2030-01-06
+
+###
+# Weeks: get current planning week
+# Friday/Saturday rolls forward to next Sunday's plan.
+
+GET {{SimplePrep.Api_HostAddress}}/api/weeks/current
+Accept: application/json
+
+###
+# Weeks: get or create a specific week
+# @name getWeek
+
+GET {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekStartDate}}
+Accept: application/json
+
+###
+
+@weekId = {{getWeek.response.body.$.id}}
+
+###
+# Fixture: create recipe for weekly meal tests
+# @name createWeekRecipe
+
+POST {{SimplePrep.Api_HostAddress}}/api/recipes
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "HTTP Week Test Chili",
+  "servings": 4,
+  "ingredients": [
+    {
+      "name": "beans",
+      "quantity": 2,
+      "unit": "can",
+      "productLine": null,
+      "sortOrder": 0
+    }
+  ],
+  "steps": [
+    {
+      "sortOrder": 0,
+      "content": "Simmer everything together."
+    }
+  ],
+  "tags": ["test", "week"]
+}
+
+###
+
+@recipeId = {{createWeekRecipe.response.body.$.id}}
+
+###
+# Fixture: create shopping list for weekly list tests
+# @name createWeekShoppingList
+
+POST {{SimplePrep.Api_HostAddress}}/api/lists
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "HTTP Week Test Snacks",
+  "items": [
+    {
+      "name": "crackers",
+      "quantity": 1,
+      "unit": "box",
+      "productLine": null,
+      "sortOrder": 0
+    }
+  ]
+}
+
+###
+
+@shoppingListId = {{createWeekShoppingList.response.body.$.id}}
+
+###
+# Weeks: add meal
+# @name addMeal
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/meals
+Content-Type: application/json
+Accept: application/json
+
+{
+  "recipeId": "{{recipeId}}",
+  "servingMultiplier": 1.5,
+  "defaultStoreId": "{{storeId}}"
+}
+
+###
+
+@mealId = {{addMeal.response.body.$.meals[0].id}}
+
+###
+# Weeks: duplicate meal should return 409 Conflict
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/meals
+Content-Type: application/json
+Accept: application/json
+
+{
+  "recipeId": "{{recipeId}}",
+  "servingMultiplier": 1,
+  "defaultStoreId": "{{storeId}}"
+}
+
+###
+# Weeks: update meal
+
+PUT {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/meals/{{mealId}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "servingMultiplier": 2,
+  "defaultStoreId": "{{alternateStoreId}}"
+}
+
+###
+# Weeks: add active shopping list
+# @name addList
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/lists/{{shoppingListId}}
+Accept: application/json
+
+###
+# Weeks: duplicate active shopping list should return 409 Conflict
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/lists/{{shoppingListId}}
+Accept: application/json
+
+###
+# Weeks: add quick-add item
+# @name addQuickAdd
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/quick-add
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "milk",
+  "quantity": 1,
+  "unit": "gallon",
+  "productLine": null,
+  "storeId": "{{storeId}}"
+}
+
+###
+
+@quickAddId = {{addQuickAdd.response.body.$.quickAdds[0].id}}
+
+###
+# Weeks: get specific week after mutations
+
+GET {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekStartDate}}
+Accept: application/json
+
+###
+# Weeks: invalid date format should return 400
+
+GET {{SimplePrep.Api_HostAddress}}/api/weeks/not-a-date
+Accept: application/json
+
+###
+# Weeks: missing week for meal add should return 404
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/00000000-0000-0000-0000-000000000000/meals
+Content-Type: application/json
+Accept: application/json
+
+{
+  "recipeId": "{{recipeId}}",
+  "servingMultiplier": 1,
+  "defaultStoreId": "{{storeId}}"
+}
+
+###
+# Weeks: missing recipe reference should return 400
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/meals
+Content-Type: application/json
+Accept: application/json
+
+{
+  "recipeId": "11111111-1111-1111-1111-111111111111",
+  "servingMultiplier": 1,
+  "defaultStoreId": "{{storeId}}"
+}
+
+###
+# Weeks: missing store reference on quick-add should return 400
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/quick-add
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "bad store item",
+  "quantity": 1,
+  "unit": "each",
+  "productLine": null,
+  "storeId": "11111111-1111-1111-1111-111111111111"
+}
+
+###
+# Weeks: delete quick-add item
+
+DELETE {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/quick-add/{{quickAddId}}
+Accept: application/json
+
+###
+# Weeks: delete active shopping list
+
+DELETE {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/lists/{{shoppingListId}}
+Accept: application/json
+
+###
+# Weeks: delete meal
+
+DELETE {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/meals/{{mealId}}
+Accept: application/json
+
+###
+# Weeks: verify week is empty after deletes
+
+GET {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekStartDate}}
+Accept: application/json
