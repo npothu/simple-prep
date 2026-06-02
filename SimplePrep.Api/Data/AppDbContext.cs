@@ -11,6 +11,7 @@ public class AppDbContext: DbContext
     public DbSet<WeeklyPlanMeal> WeeklyPlanMeals {get; set;}
     public DbSet<WeeklyPlanList> WeeklyPlanLists {get; set;}
     public DbSet<WeeklyPlanQuickAdd> WeeklyPlanQuickAdds {get; set;}
+    public DbSet<AggregatedItem> AggregatedItems {get; set;}
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) {}
 
     protected override void OnModelCreating(ModelBuilder mb) => mb.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

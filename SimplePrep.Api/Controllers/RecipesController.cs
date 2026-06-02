@@ -213,9 +213,8 @@ public class RecipesController : ControllerBase
         // Remove ingredients omitted from the incoming request
         var toRemoveIngredients = recipe.Ingredients.Where(i => !incomingIngredientIds.Contains(i.Id)).ToList();
         foreach (var rem in toRemoveIngredients)
-        {
             db.Set<RecipeIngredient>().Remove(rem);
-        }
+
 
         foreach (var sDto in req.Steps.OrderBy(s => s.SortOrder))
         {
@@ -246,9 +245,8 @@ public class RecipesController : ControllerBase
         // Remove steps omitted from the incoming request
         var toRemoveSteps = recipe.Steps.Where(s => !incomingStepIds.Contains(s.Id)).ToList();
         foreach (var rem in toRemoveSteps)
-        {
             db.Set<RecipeStep>().Remove(rem);
-        }
+
 
         // Persist changes and return fresh response
         recipe.Title = req.Title;

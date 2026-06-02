@@ -65,7 +65,7 @@ public class AggregationCalculator : IAggregationCalculator
                 Normalize(line.ProductLine),
                 line.Unit.Group));
 
-        var itemsByStore = new Dictionary<StoreKey, List<AggregatedItem>>();
+        var itemsByStore = new Dictionary<StoreKey, List<ComputedAggregatedItem>>();
 
         foreach (var group in groupedLines)
         {
@@ -75,11 +75,13 @@ public class AggregationCalculator : IAggregationCalculator
             var outputQuantity = Math.Round(totalBaseQuantity / outputUnit.ToBaseFactor, 3);
             var firstLine = lines[0];
 
-            var item = new AggregatedItem(
+            var item = new ComputedAggregatedItem(
                 firstLine.Name,
                 outputQuantity,
                 outputUnit.CanonicalName,
                 firstLine.ProductLine,
+                group.Key.Name,
+                group.Key.UnitGroup,
                 lines.Select(line => line.SourceTag)
                     .Where(source => !string.IsNullOrWhiteSpace(source))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -89,7 +91,7 @@ public class AggregationCalculator : IAggregationCalculator
             var storeKey = new StoreKey(firstLine.StoreId, firstLine.StoreName);
             if (!itemsByStore.TryGetValue(storeKey, out var storeItems))
             {
-                storeItems = new List<AggregatedItem>();
+                storeItems = new List<ComputedAggregatedItem>();
                 itemsByStore[storeKey] = storeItems;
             }
 

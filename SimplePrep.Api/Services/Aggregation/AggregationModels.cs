@@ -18,11 +18,13 @@ public record AggregationResult(
 public record AggregatedStoreGroup(
     Guid? StoreId,
     string StoreName,
-    List<AggregatedItem> Items);
+    List<ComputedAggregatedItem> Items);
 
-public record AggregatedItem(
+public record ComputedAggregatedItem(
     string Name,
     decimal Quantity,
     string Unit,
     string? ProductLine,
+    string NormalizedName,
+    string UnitGroup,
     List<string> SourceTags);

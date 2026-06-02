@@ -141,7 +141,7 @@ public class AggregationCalculatorTests
             source);
     }
 
-    private static AggregatedItem SingleItem(AggregationResult result)
+    private static ComputedAggregatedItem SingleItem(AggregationResult result)
     {
         return Assert.Single(Assert.Single(result.Stores).Items);
     }

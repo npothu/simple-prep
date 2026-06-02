@@ -22,6 +22,79 @@ namespace SimplePrep.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SimplePrep.Api.Domain.AggregatedItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsChecked")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProductLine")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProductNameOverride")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("numeric(9,3)");
+
+                    b.PrimitiveCollection<string[]>("SourceTags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SuggestedStoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("UnitGroup")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WeeklyPlanId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("SuggestedStoreId");
+
+                    b.HasIndex("WeeklyPlanId");
+
+                    b.HasIndex("WeeklyPlanId", "NormalizedName", "UnitGroup");
+
+                    b.ToTable("aggregated_items", (string)null);
+                });
+
             modelBuilder.Entity("SimplePrep.Api.Domain.Recipe", b =>
                 {
                     b.Property<Guid>("Id")
@@ -309,6 +382,31 @@ namespace SimplePrep.Api.Migrations
                     b.ToTable("weekly_plan_quick_adds", (string)null);
                 });
 
+            modelBuilder.Entity("SimplePrep.Api.Domain.AggregatedItem", b =>
+                {
+                    b.HasOne("SimplePrep.Api.Domain.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SimplePrep.Api.Domain.Store", "SuggestedStore")
+                        .WithMany()
+                        .HasForeignKey("SuggestedStoreId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SimplePrep.Api.Domain.WeeklyPlan", "WeeklyPlan")
+                        .WithMany("AggregatedItems")
+                        .HasForeignKey("WeeklyPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Store");
+
+                    b.Navigation("SuggestedStore");
+
+                    b.Navigation("WeeklyPlan");
+                });
+
             modelBuilder.Entity("SimplePrep.Api.Domain.RecipeIngredient", b =>
                 {
                     b.HasOne("SimplePrep.Api.Domain.Recipe", "Recipe")
@@ -421,6 +519,8 @@ namespace SimplePrep.Api.Migrations
 
             modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlan", b =>
                 {
+                    b.Navigation("AggregatedItems");
+
                     b.Navigation("Lists");
 
                     b.Navigation("Meals");

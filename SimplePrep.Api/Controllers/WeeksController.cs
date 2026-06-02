@@ -15,11 +15,13 @@ public class WeeksController : ControllerBase
     private static readonly DayOfWeek PlanningRolloverDay = DayOfWeek.Friday;
     private readonly AppDbContext db;
     private readonly IWeeklyAggregationService aggregationService;
+    private readonly ISyncAggregationService syncAggregationService;
 
-    public WeeksController(AppDbContext _db, IWeeklyAggregationService _aggregationService)
+    public WeeksController(AppDbContext _db, IWeeklyAggregationService _aggregationService, ISyncAggregationService _syncAggregationService)
     {
         db = _db;
         aggregationService = _aggregationService;
+        syncAggregationService = _syncAggregationService;
     }
 
     [HttpGet("current")]
@@ -237,25 +239,41 @@ public class WeeksController : ControllerBase
         return NoContent();
     }
 
+    [HttpPost("{weekId:guid}/aggregated/sync")]
+    public async Task<ActionResult<AggregationResult>> SyncAggregated(Guid weekId)
+    {
+        var result = await syncAggregationService.SyncAggregateWeek(weekId);
+
+        if (result is null)
+            return NotFound();
+
+        return Ok(result);
+    }
+
     [HttpGet("{weekId:guid}/aggregated")]
     public async Task<ActionResult<AggregationResult>> GetAggregated(Guid weekId)
     {
-        try
-        {
-            var result = await aggregationService.AggregateWeekAsync(weekId);
+        var result = await db.AggregatedItems
+            .Where(i => i.WeeklyPlanId == weekId)
+            .GroupBy(i => new { i.StoreId, i.Store!.Name })
+            .Select(storeGroup => new AggregatedStoreGroup(
+                storeGroup.Key.StoreId,
+                storeGroup.Key.Name,
+                storeGroup.Select(item => new ComputedAggregatedItem(
+                    item.Name,
+                    item.Quantity,
+                    item.Unit,
+                    item.ProductLine,
+                    item.NormalizedName,
+                    item.UnitGroup,
+                    item.SourceTags.ToList()))
+                    .ToList()))
+            .ToListAsync();
 
-            if (result is null)
-                return NotFound();
+        if (result is null)
+            return NotFound();
 
-            return Ok(result);
-        }
-        catch (NotImplementedException ex)
-        {
-            return Problem(
-                title: "Aggregation calculation is not implemented yet.",
-                detail: ex.Message,
-                statusCode: StatusCodes.Status501NotImplemented);
-        }
+        return Ok(result);
     }
 
     private async Task<WeeklyPlan> GetOrCreateWeekAsync(DateOnly weekStartDate)
