@@ -162,8 +162,13 @@ GET {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekStartDate}}
 Accept: application/json
 
 ###
-# Weeks: aggregated grocery output
-# Expected for now: 501 Not Implemented until AggregationCalculator is filled in.
+# Weeks: sync persisted aggregated grocery output
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/aggregated/sync
+Accept: application/json
+
+###
+# Weeks: read persisted aggregated grocery output
 
 GET {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/aggregated
 Accept: application/json

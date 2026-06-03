@@ -1,26 +1,38 @@
 using Microsoft.EntityFrameworkCore;
 using SimplePrep.Api.Data;
 using SimplePrep.Api.Domain;
+using SimplePrep.Api.Dtos;
+
 namespace SimplePrep.Api.Services.Aggregation;
 
-public interface ISyncAggregationService
+public interface IPersistedAggregationService
 {
-    Task<AggregationResult?> SyncAggregateWeek(Guid weekId);
+    Task<AggregatedListResponse?> GetAggregationAsync(Guid weekId);
+    Task<AggregatedListResponse?> SyncAggregationAsync(Guid weekId);
 }
 
-public class SyncAggregationService : ISyncAggregationService
+public class PersistedAggregationService : IPersistedAggregationService
 {
     private const string UnassignedStoreName = "Unassigned";
     private readonly AppDbContext db;
     private readonly IWeeklyAggregationService weeklyAggregationService;
 
-    public SyncAggregationService(AppDbContext _db, IWeeklyAggregationService _weeklyAggregationService)
+    public PersistedAggregationService(AppDbContext _db, IWeeklyAggregationService _weeklyAggregationService)
     {
         db = _db;
         weeklyAggregationService = _weeklyAggregationService;
     }
 
-    public async Task<AggregationResult?> SyncAggregateWeek(Guid weekId)
+    public async Task<AggregatedListResponse?> GetAggregationAsync(Guid weekId)
+    {
+        var weekExists = await db.WeeklyPlans.AnyAsync(w => w.Id == weekId);
+        if (!weekExists)
+            return null;
+
+        return await LoadPersistedAggregationResult(weekId);
+    }
+
+    public async Task<AggregatedListResponse?> SyncAggregationAsync(Guid weekId)
     {
         var computedAggregation = await weeklyAggregationService.AggregateWeekAsync(weekId);
         if (computedAggregation is null)
@@ -101,7 +113,7 @@ public class SyncAggregationService : ISyncAggregationService
         existing.UpdatedAt = now;
     }
 
-    private async Task<AggregationResult> LoadPersistedAggregationResult(Guid weekId)
+    private async Task<AggregatedListResponse> LoadPersistedAggregationResult(Guid weekId)
     {
         var persistedItems = await db.AggregatedItems
             .AsNoTracking()
@@ -109,7 +121,7 @@ public class SyncAggregationService : ISyncAggregationService
             .ToListAsync();
 
         var storeIds = persistedItems
-            .Select(i => i.StoreId)
+            .SelectMany(i => new[] { i.StoreId, i.SuggestedStoreId })
             .Where(id => id.HasValue)
             .Select(id => id!.Value)
             .Distinct()
@@ -124,30 +136,38 @@ public class SyncAggregationService : ISyncAggregationService
             .GroupBy(i => new
             {
                 i.StoreId,
-                StoreName = i.StoreId.HasValue && storeNamesById.TryGetValue(i.StoreId.Value, out var storeName)
-                    ? storeName
-                    : UnassignedStoreName
+                StoreName = GetStoreName(i.StoreId, storeNamesById)
             })
             .OrderBy(g => g.Key.StoreId is null ? 1 : 0)
             .ThenBy(g => g.Key.StoreName)
-            .Select(g => new AggregatedStoreGroup(
+            .Select(g => new AggregatedStoreGroupResponse(
                 g.Key.StoreId,
                 g.Key.StoreName,
                 g.OrderBy(i => i.Name)
                     .ThenBy(i => i.ProductLine)
                     .ThenBy(i => i.Unit)
-                    .Select(i => new ComputedAggregatedItem(
+                    .Select(i => new AggregatedItemResponse(
+                        i.Id,
                         i.Name,
                         i.Quantity,
                         i.Unit,
                         i.ProductLine,
-                        i.NormalizedName,
-                        i.UnitGroup,
+                        i.ProductNameOverride,
+                        i.IsChecked,
+                        i.SuggestedStoreId,
+                        GetStoreName(i.SuggestedStoreId, storeNamesById),
                         i.SourceTags.ToList()))
                     .ToList()))
             .ToList();
 
-        return new AggregationResult(stores);
+        return new AggregatedListResponse(stores);
+    }
+
+    private static string GetStoreName(Guid? storeId, Dictionary<Guid, string> storeNamesById)
+    {
+        return storeId.HasValue && storeNamesById.TryGetValue(storeId.Value, out var storeName)
+            ? storeName
+            : UnassignedStoreName;
     }
 
     private static SyncKey GetSyncKey(AggregatedItem item)

@@ -11,7 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddScoped<IWeeklyAggregationService, WeeklyAggregationService>();
 builder.Services.AddScoped<IAggregationCalculator, AggregationCalculator>();
-builder.Services.AddScoped<ISyncAggregationService, SyncAggregationService>();
+builder.Services.AddScoped<IPersistedAggregationService, PersistedAggregationService>();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 

@@ -14,14 +14,12 @@ public class WeeksController : ControllerBase
     private static readonly DayOfWeek WeekStartDay = DayOfWeek.Sunday;
     private static readonly DayOfWeek PlanningRolloverDay = DayOfWeek.Friday;
     private readonly AppDbContext db;
-    private readonly IWeeklyAggregationService aggregationService;
-    private readonly ISyncAggregationService syncAggregationService;
+    private readonly IPersistedAggregationService persistedAggregationService;
 
-    public WeeksController(AppDbContext _db, IWeeklyAggregationService _aggregationService, ISyncAggregationService _syncAggregationService)
+    public WeeksController(AppDbContext _db, IPersistedAggregationService _persistedAggregationService)
     {
         db = _db;
-        aggregationService = _aggregationService;
-        syncAggregationService = _syncAggregationService;
+        persistedAggregationService = _persistedAggregationService;
     }
 
     [HttpGet("current")]
@@ -240,9 +238,9 @@ public class WeeksController : ControllerBase
     }
 
     [HttpPost("{weekId:guid}/aggregated/sync")]
-    public async Task<ActionResult<AggregationResult>> SyncAggregated(Guid weekId)
+    public async Task<ActionResult<AggregatedListResponse>> SyncAggregated(Guid weekId)
     {
-        var result = await syncAggregationService.SyncAggregateWeek(weekId);
+        var result = await persistedAggregationService.SyncAggregationAsync(weekId);
 
         if (result is null)
             return NotFound();
@@ -251,24 +249,9 @@ public class WeeksController : ControllerBase
     }
 
     [HttpGet("{weekId:guid}/aggregated")]
-    public async Task<ActionResult<AggregationResult>> GetAggregated(Guid weekId)
+    public async Task<ActionResult<AggregatedListResponse>> GetAggregated(Guid weekId)
     {
-        var result = await db.AggregatedItems
-            .Where(i => i.WeeklyPlanId == weekId)
-            .GroupBy(i => new { i.StoreId, i.Store!.Name })
-            .Select(storeGroup => new AggregatedStoreGroup(
-                storeGroup.Key.StoreId,
-                storeGroup.Key.Name,
-                storeGroup.Select(item => new ComputedAggregatedItem(
-                    item.Name,
-                    item.Quantity,
-                    item.Unit,
-                    item.ProductLine,
-                    item.NormalizedName,
-                    item.UnitGroup,
-                    item.SourceTags.ToList()))
-                    .ToList()))
-            .ToListAsync();
+        var result = await persistedAggregationService.GetAggregationAsync(weekId);
 
         if (result is null)
             return NotFound();
