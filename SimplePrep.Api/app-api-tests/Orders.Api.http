@@ -1,0 +1,87 @@
+@SimplePrep.Api_HostAddress = http://localhost:5072
+@storeId = 39cb6ce8-7b74-4a12-a13e-6066dcfa863f
+@weekStartDate = 2030-02-03
+
+###
+# Fixture: get or create a week
+# @name getOrderWeek
+
+GET {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekStartDate}}
+Accept: application/json
+
+###
+
+@weekId = {{getOrderWeek.response.body.$.id}}
+
+###
+# Orders: create order from checked aggregated items for a store group.
+# Run the week/list/recipe setup and aggregated sync first, or this should return 409.
+# @name createStoreOrder
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/orders
+Content-Type: application/json
+Accept: application/json
+
+{
+  "storeId": "{{storeId}}"
+}
+
+###
+
+@orderId = {{createStoreOrder.response.body.$.id}}
+
+###
+# Orders: create unassigned order from checked aggregated items where storeId is null.
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/orders
+Content-Type: application/json
+Accept: application/json
+
+{
+  "storeId": null
+}
+
+###
+# Orders: list all orders
+
+GET {{SimplePrep.Api_HostAddress}}/api/orders
+Accept: application/json
+
+###
+# Orders: get one order
+
+GET {{SimplePrep.Api_HostAddress}}/api/orders/{{orderId}}
+Accept: application/json
+
+###
+# Orders: update status
+
+PATCH {{SimplePrep.Api_HostAddress}}/api/orders/{{orderId}}/status
+Content-Type: application/json
+Accept: application/json
+
+{
+  "status": "Submitted"
+}
+
+###
+# Orders: missing non-null store should return 400
+
+POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/orders
+Content-Type: application/json
+Accept: application/json
+
+{
+  "storeId": "11111111-1111-1111-1111-111111111111"
+}
+
+###
+# Orders: invalid status should return 400
+
+PATCH {{SimplePrep.Api_HostAddress}}/api/orders/{{orderId}}/status
+Content-Type: application/json
+Accept: application/json
+
+{
+  "status": "Packed"
+}

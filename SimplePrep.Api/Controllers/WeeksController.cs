@@ -300,6 +300,7 @@ public class WeeksController : ControllerBase
 
     }
 
+    /* Helper Functions */
     private async Task<WeeklyPlan> GetOrCreateWeekAsync(DateOnly weekStartDate)
     {
         var plan = await LoadWeekAsync(weekStartDate);
