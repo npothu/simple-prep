@@ -243,3 +243,23 @@ Accept: application/json
 
 GET {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekStartDate}}
 Accept: application/json
+
+
+### Aggregation Test
+GET {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/aggregated
+Accept: application/json
+
+
+###
+@itemId = b0d3858e-71f7-42fc-92c3-b81fe28146f1
+PATCH {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/aggregated/items/{{itemId}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "quantity": 12.0,
+  "unit": "each",
+  "storeId": null,
+  "productNameOverride": "dog",
+  "isChecked": false
+}

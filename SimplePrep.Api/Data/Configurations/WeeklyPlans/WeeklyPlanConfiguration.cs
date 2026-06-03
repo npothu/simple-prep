@@ -33,5 +33,10 @@ public class WeeklyPlanConfiguration : IEntityTypeConfiguration<WeeklyPlan>
             .WithOne(i => i.WeeklyPlan)
             .HasForeignKey(i => i.WeeklyPlanId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        b.HasMany(w => w.Orders)
+            .WithOne(o => o.WeeklyPlan)
+            .HasForeignKey(o => o.WeeklyPlanId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

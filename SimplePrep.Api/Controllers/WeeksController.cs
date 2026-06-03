@@ -259,6 +259,47 @@ public class WeeksController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPatch("{weekId:guid}/aggregated/items/{itemId:guid}")]
+    public async Task<ActionResult<UpdateAggregatedItemRequest>> UpdatedAggregatedItem(Guid weekId, Guid itemId, UpdateAggregatedItemRequest request)
+    {
+        var item = await db.AggregatedItems
+                    .Include(i => i.SuggestedStore)
+                    .Include(i => i.Store)
+                    .Where(i => i.WeeklyPlanId == weekId)
+                    .FirstOrDefaultAsync(i => i.Id == itemId);
+
+        if (item is null)
+        {
+            return NotFound();
+        }
+
+        if (request.StoreId is Guid storeId) // checking if not null and a possible guid, don't allow not-null not registered stores
+        {
+            var storeExists = await db.Stores.AnyAsync(s => s.Id == storeId);
+            if (!storeExists)
+                return BadRequest("StoreId does not refer to an existing store.");
+        }
+
+        item.Quantity = request.Quantity;
+        item.Unit = request.Unit;
+        item.StoreId = request.StoreId;
+        item.ProductNameOverride = request.ProductNameOverride;
+        item.IsChecked = request.IsChecked;
+
+        await db.SaveChangesAsync();
+
+        var response = new UpdateAggregatedItemRequest(
+            item.Quantity,
+            item.Unit,
+            item.StoreId,
+            item.ProductNameOverride,
+            item.IsChecked
+           );
+
+        return Ok(response);
+
+    }
+
     private async Task<WeeklyPlan> GetOrCreateWeekAsync(DateOnly weekStartDate)
     {
         var plan = await LoadWeekAsync(weekStartDate);
