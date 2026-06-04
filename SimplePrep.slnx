@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="SimplePrep.Api/SimplePrep.Api.csproj" />
   <Project Path="SimplePrep.Api.Tests/SimplePrep.Api.Tests.csproj" />
+  <Project Path="SimplePrep.CartHandoff.Functions/SimplePrep_CartHandoff_Functions.csproj" />
 </Solution>
