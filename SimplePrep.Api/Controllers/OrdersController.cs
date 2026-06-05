@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SimplePrep.Api.Data;
@@ -10,11 +11,15 @@ namespace SimplePrep.Api.Controllers;
 public class OrdersController : ControllerBase
 {
     private const string UnassignedStoreName = "Unassigned";
+    private readonly IConfiguration configuration;
     private readonly AppDbContext db;
+    private readonly IHttpClientFactory httpClientFactory;
 
-    public OrdersController(AppDbContext _db)
+    public OrdersController(AppDbContext _db, IConfiguration _configuration, IHttpClientFactory _httpClientFactory)
     {
         db = _db;
+        configuration = _configuration;
+        httpClientFactory = _httpClientFactory;
     }
 
     [HttpGet("api/orders")]
@@ -172,15 +177,97 @@ public class OrdersController : ControllerBase
         return Ok(response);
     }
 
-    // [HttpPost("api/orders/{id:guid}/cart-handoff")]
-    // public async Task<ActionResult<OrderJsonExportResponse>> CartHandoff(Guid id)
-    // {
+    [HttpPost("api/orders/{id:guid}/cart-handoff")]
+    public async Task<ActionResult<CartHandoffResponse>> CartHandoff(Guid id)
+    {
+        var order = await LoadOrderDetailsQuery()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(o => o.Id == id);
 
-    // }
+        if (order is null)
+            return NotFound();
 
+        if (order.Store is null)
+            return BadRequest("Cart handoff requires an assigned store.");
 
+        if (order.Store.Platform == Platform.AmazonStandard)
+            return BadRequest("Amazon Standard cart handoff is deferred because it requires ASINs.");
 
+        var linkbackBaseUrl = configuration["CartHandoff:LinkbackBaseUrl"];
+        var functionUrl = configuration["CartHandoff:FunctionUrl"];
+        var functionKey = configuration["CartHandoff:FunctionKey"];
+
+        if (string.IsNullOrWhiteSpace(linkbackBaseUrl))
+            return Problem("Cart handoff linkback URL is not configured.");
+
+        if (string.IsNullOrWhiteSpace(functionUrl))
+            return Problem("Cart handoff Function URL is not configured.");
+
+        if (string.IsNullOrWhiteSpace(functionKey))
+            return Problem("Cart handoff Function key is not configured.");
+
+        var linkbackUrl = new Uri(new Uri(linkbackBaseUrl), $"orders/{order.Id}");
+        var storeConfig = MapStoreConfig(order.Store.Config);
+
+        var request = new CartHandoffRequest(
+            id,
+            order.Store.Platform.ToString(),
+            order.Store.Name,
+            storeConfig,
+            $"Simple-Prep Order: {order.Store.Platform}",
+            linkbackUrl,
+            order.Items
+                .OrderBy(i => i.SortOrder)
+                .Select(i => new CartItemRequest(
+                    i.ProductNameOverride ?? i.Name,
+                    i.Quantity,
+                    i.Unit))
+                .ToList()
+        );
+
+        var httpClient = httpClientFactory.CreateClient();
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, functionUrl)
+        {
+            Content = JsonContent.Create(request)
+        };
+
+        if (!string.IsNullOrWhiteSpace(functionKey))
+            httpRequest.Headers.Add("x-functions-key", functionKey);
+
+        using var response = await httpClient.SendAsync(httpRequest);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var responseText = await response.Content.ReadAsStringAsync();
+            return Problem(
+                detail: responseText,
+                title: "Cart handoff Function call failed.",
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        var handoff = await response.Content.ReadFromJsonAsync<CartHandoffResponse>();
+
+        if (handoff is null)
+            return Problem("Cart handoff Function returned an empty response.");
+
+        return Ok(handoff);
+    }
     /* Helpers */
+
+    private static StoreConfigRequest? MapStoreConfig(StoreConfig? config)
+    {
+        if (config is null)
+            return null;
+
+        if (string.IsNullOrWhiteSpace(config.Brand) || string.IsNullOrWhiteSpace(config.AlmBrandID))
+            return null;
+
+        return new StoreConfigRequest(
+            config.Brand,
+            config.AlmBrandID
+        );
+    }
+
     private IQueryable<Order> LoadOrderDetailsQuery()
     {
         return db.Orders

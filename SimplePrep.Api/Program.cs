@@ -12,6 +12,7 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<IWeeklyAggregationService, WeeklyAggregationService>();
 builder.Services.AddScoped<IAggregationCalculator, AggregationCalculator>();
 builder.Services.AddScoped<IPersistedAggregationService, PersistedAggregationService>();
+builder.Services.AddHttpClient();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -66,6 +67,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
         context.SaveChanges();
     });
 });
+
 
 var app = builder.Build();
 

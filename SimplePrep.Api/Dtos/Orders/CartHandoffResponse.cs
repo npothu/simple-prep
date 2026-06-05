@@ -1,7 +1,10 @@
 namespace SimplePrep.Api.Dtos;
 
 public record CartHandoffResponse(
-  String Platform,
-  String HandoffType,
-  String url
-)
+    string Platform,
+    string HandoffType,
+    Uri? Url,
+    string? Method,
+    Uri? ActionUrl,
+    Dictionary<string, string>? Fields
+);
