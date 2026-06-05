@@ -145,7 +145,7 @@ public class OrdersController : ControllerBase
         return Ok(MapOrder(updatedOrder));
     }
 
-    [HttpGet("{id:guid}/export/json")]
+    [HttpGet("api/orders/{id:guid}/export/json")]
     public async Task<ActionResult<OrderJsonExportResponse>> ExportJson(Guid id)
     {
         var order = await db.Orders
