@@ -3,11 +3,24 @@ using Npgsql;
 using SimplePrep.Api.Data;
 using SimplePrep.Api.Domain;
 using SimplePrep.Api.Services.Aggregation;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
+using OpenTelemetry.Resources;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
+const string FrontendDevCors = "FrontendDevCors";
 
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(FrontendDevCors, policy =>
+    {
+        policy
+            .WithOrigins("http://localhost:5173")
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
 builder.Services.AddControllers();
 builder.Services.AddScoped<IWeeklyAggregationService, WeeklyAggregationService>();
 builder.Services.AddScoped<IAggregationCalculator, AggregationCalculator>();
@@ -15,6 +28,9 @@ builder.Services.AddScoped<IPersistedAggregationService, PersistedAggregationSer
 builder.Services.AddHttpClient();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.AddService("simpleprep-api"))
+    .UseAzureMonitor();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
@@ -78,6 +94,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors(FrontendDevCors);
 
 app.UseAuthorization();
 

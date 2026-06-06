@@ -22,6 +22,13 @@ public class OrdersController : ControllerBase
         httpClientFactory = _httpClientFactory;
     }
 
+    [HttpGet("api/stores")]
+    public async Task<ActionResult<List<StoreResponse>>> GetStores()
+    {
+        var stores = await db.Stores.AsNoTracking().Select(s => new StoreResponse(s.Id, s.Name, s.Platform)).ToListAsync();
+        return stores;
+    }
+
     [HttpGet("api/orders")]
     public async Task<ActionResult<List<OrderSummaryResponse>>> Get()
     {

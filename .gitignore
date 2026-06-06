@@ -483,7 +483,6 @@ $RECYCLE.BIN/
 
 # App Extras
 specs/
-frontend-mock/
 api-testing/
 local.settings.json
 test.http

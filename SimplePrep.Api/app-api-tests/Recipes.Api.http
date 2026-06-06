@@ -7,6 +7,10 @@ GET {{SimplePrep.Api_HostAddress}}/api/recipes
 Accept: application/json
 
 ###
+GET {{SimplePrep.Api_HostAddress}}/api/stores
+Accept: application/json
+
+###
 
 # Recipes: create a test recipe
 # @name createRecipe
