@@ -260,13 +260,14 @@ window.HISTORY = [
 
 // ----- Helpers -----
 window.findRecipe = function(id, recipes) {
-  return (recipes || window.INITIAL_RECIPES).find(r => r.id === id);
+  return (recipes || []).find(r => r.id === id)
+    || window.INITIAL_RECIPES.find(r => r.id === id);
 };
 window.findList = function(id, lists) {
   return (lists || window.INITIAL_LISTS).find(l => l.id === id);
 };
 window.findStore = function(id) {
-  return window.STORES.find(s => s.id === id);
+  return window.STORES.find(s => s.id === id || s.slug === id);
 };
 
 // Format quantity nicely: integer if int, decimal otherwise

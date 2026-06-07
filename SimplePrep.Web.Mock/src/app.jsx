@@ -6,26 +6,26 @@ function decorateStore(store) {
   const key = store.name.toLowerCase();
 
   if (key.includes("kroger")) {
-    return { ...store, short: "Kroger", colorVar: "--store-instacart-kroger" };
+    return { ...store, slug: "instacart-kroger", short: "Kroger", colorVar: "--store-instacart-kroger" };
   }
 
   if (key.includes("publix")) {
-    return { ...store, short: "Publix", colorVar: "--store-instacart-publix" };
+    return { ...store, slug: "instacart-publix", short: "Publix", colorVar: "--store-instacart-publix" };
   }
 
   if (key.includes("sprouts")) {
-    return { ...store, short: "Sprouts", colorVar: "--store-instacart-sprouts" };
+    return { ...store, slug: "instacart-sprouts", short: "Sprouts", colorVar: "--store-instacart-sprouts" };
   }
 
   if (key.includes("fresh")) {
-    return { ...store, short: "Fresh", colorVar: "--store-amazon-fresh" };
+    return { ...store, slug: "amazon-fresh", short: "Fresh", colorVar: "--store-amazon-fresh" };
   }
 
   if (key.includes("whole")) {
-    return { ...store, short: "Whole Foods", colorVar: "--store-amazon-wholefoods" };
+    return { ...store, slug: "amazon-wholefoods", short: "Whole Foods", colorVar: "--store-amazon-wholefoods" };
   }
 
-  return { ...store, short: "Amazon", colorVar: "--store-amazon-standard" };
+  return { ...store, slug: "amazon-standard", short: "Amazon", colorVar: "--store-amazon-standard" };
 }
 
 
@@ -71,6 +71,7 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState_A(false);
   const [tweaks, setTweak] = window.useTweaks(TWEAK_DEFAULTS);
   const [storesLoaded, setStoresLoaded] = useState_A(false);
+  const [recipesLoaded, setRecipesLoaded] = useState_A(false);
   const [loadError, setLoadError] = useState_A(null);
 
   // Apply tweaks
@@ -85,7 +86,6 @@ function App() {
       try {
         const stores = await window.api.get("/api/stores");
         if (cancelled) return;
-
         window.STORES = stores.map(decorateStore);
         setStoresLoaded(true);
       } catch (err) {
@@ -101,9 +101,68 @@ function App() {
     };
   }, []);
 
+  // recipes
+  useEffect_A(() => {
+    let cancelled = false;
 
-  if (!storesLoaded) {
-    return <div className="app"><main className="main">Loading stores…</main></div>;
+    async function loadRecipes() {
+      try {
+        const recipesFromApi = await window.api.getRecipes();
+        if (cancelled) return;
+
+        setRecipes(recipesFromApi);
+        setRecipesLoaded(true);
+      } catch (err) {
+        if (cancelled) return;
+
+        console.error(err);
+        setLoadError("Could not load recipes from the API.");
+        setRecipesLoaded(true);
+      }
+    }
+
+    loadRecipes();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load recipe detail
+  useEffect_A(() => {
+    if (!route.startsWith("recipes/")) return;
+    const id = route.split("/")[1];
+    const recipe = recipes.find(r => r.id === id);
+    if (!recipe) return;
+    if (recipe.detailLoaded) return;
+
+    let cancelled = false;
+
+    async function loadRecipeDetail() {
+      try {
+        const recipeDetailFromApi = await window.api.getRecipeDetail(id);
+        if (cancelled) return;
+        setRecipes(currentRecipes =>
+          currentRecipes.map(r =>
+            r.id === recipeDetailFromApi.id
+              ? recipeDetailFromApi : r
+          )
+        );
+        setRecipesLoaded(true);
+      } catch (err) {
+        if (cancelled) return;
+        console.error(err);
+        setLoadError("Failed to load recipe detail from the API");
+      }
+    }
+    loadRecipeDetail();
+    return () => {
+      cancelled = true;
+    };
+  }, [route, recipes]);
+
+  if (!storesLoaded || !recipesLoaded) {
+    return <div className="app"><main className="main">Loading…</main></div>;
   }
 
   if (loadError) {
@@ -127,13 +186,15 @@ function App() {
     setRoute("recipes");
   }
   function newRecipe() {
+    const now = Date.now();
     const r = {
-      id: "r" + Date.now(),
+      id: "r" + now,
       title: "Untitled recipe",
       servings: 4,
       tags: [],
-      ingredients: [{ id: "i" + Date.now(), qty: "", unit: "each", name: "", brand: "" }],
-      steps: [""],
+      ingredients: [{ id: "i" + now, qty: "", unit: "each", name: "", brand: "" }],
+      steps: [{ id: "s" + now, content: "", sortOrder: 0 }],
+      detailLoaded: true,
     };
     setRecipes(rs => [...rs, r]);
     setRoute("recipes/" + r.id);
@@ -149,6 +210,17 @@ function App() {
         }],
       };
     });
+  }
+  async function saveRecipe(recipe) {
+    const savedRecipe = await window.api.updateRecipe(recipe);
+
+    setRecipes(currentRecipes =>
+      currentRecipes.map(r =>
+        r.id === savedRecipe.id ? savedRecipe : r
+      )
+    );
+
+    return savedRecipe;
   }
 
   function updateList(updated) {
@@ -180,6 +252,8 @@ function App() {
     });
   }
 
+
+
   // ---- Route rendering ----
   let body;
   if (route === "week") {
@@ -207,12 +281,16 @@ function App() {
     const id = route.split("/")[1];
     const recipe = recipes.find(r => r.id === id);
     if (!recipe) body = <div>Recipe not found. <button className="btn btn--ghost" onClick={() => setRoute("recipes")}>Back</button></div>;
+    else if (!recipe.detailLoaded) {
+      body = <div>Loading recipe…</div>;
+    }
     else {
       const inWeek = plan.meals.some(m => m.recipeId === id);
       body = (
         <RecipeEditor
           recipe={recipe}
           onUpdate={updateRecipe}
+          onSave={saveRecipe}
           onDelete={() => deleteRecipe(id)}
           onBack={() => setRoute("recipes")}
           onAddToWeek={() => addRecipeToWeek(recipe)}

@@ -8,14 +8,14 @@ function RecipesLibrary({ recipes, plan, onOpen, onAddToWeek, onNew }) {
 
   const allTags = useMemo_R(() => {
     const t = new Set();
-    recipes.forEach(r => r.tags.forEach(tag => t.add(tag)));
+    recipes.forEach(r => (r.tags || []).forEach(tag => t.add(tag)));
     return ["all", ...Array.from(t)];
   }, [recipes]);
 
   const filtered = recipes.filter(r => {
     const matchQ = !q || r.title.toLowerCase().includes(q.toLowerCase()) ||
-                   r.ingredients.some(i => i.name.toLowerCase().includes(q.toLowerCase()));
-    const matchTag = activeTag === "all" || r.tags.includes(activeTag);
+      (r.ingredients || []).some(i => i.name.toLowerCase().includes(q.toLowerCase()));
+    const matchTag = activeTag === "all" || (r.tags || []).includes(activeTag);
     return matchQ && matchTag;
   });
 
@@ -61,9 +61,9 @@ function RecipesLibrary({ recipes, plan, onOpen, onAddToWeek, onNew }) {
         {filtered.map(r => (
           <div className="recipe-card" key={r.id} onClick={() => onOpen(r.id)}>
             <h3 className="recipe-card__title">{r.title}</h3>
-            <div className="recipe-card__meta mono">{r.servings} servings · {r.ingredients.length} ingredients</div>
+            <div className="recipe-card__meta mono">{r.servings} servings</div>
             <div className="recipe-card__tags">
-              {r.tags.map(t => <span key={t} className="tag" style={{ cursor: "default" }}>{t}</span>)}
+              {(r.tags || []).map(t => <span key={t} className="tag" style={{ cursor: "default" }}>{t}</span>)}
             </div>
             <div className="recipe-card__bot">
               {inWeek.has(r.id) ? (
@@ -143,54 +143,81 @@ function IngredientRowEditor({ ing, isLast, onChange, onDelete, onEnter, onBacks
   );
 }
 
-function RecipeEditor({ recipe, onUpdate, onDelete, onBack, onAddToWeek, alreadyInWeek }) {
-  const [editTrigger, setEditTrigger] = useState_R(0);
-  const bump = () => setEditTrigger(t => t + 1);
+function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onAddToWeek, alreadyInWeek }) {
+  const [saveState, setSaveState] = useState_R("idle");
+  const markEdited = () => {
+    if (saveState === "saved" || saveState === "error") {
+      setSaveState("idle");
+    }
+  };
+  const steps = (recipe.steps || []).map((step, idx) =>
+    typeof step === "string"
+      ? { id: "legacy-step-" + idx, content: step, sortOrder: idx }
+      : step
+  );
 
   function setField(key, val) {
     onUpdate({ ...recipe, [key]: val });
-    bump();
+    markEdited();
   }
   function updateIng(idx, ing) {
     const ings = [...recipe.ingredients];
     ings[idx] = ing;
     onUpdate({ ...recipe, ingredients: ings });
-    bump();
+    markEdited();
   }
   function deleteIng(idx) {
     const ings = recipe.ingredients.filter((_, i) => i !== idx);
     onUpdate({ ...recipe, ingredients: ings });
-    bump();
+    markEdited();
   }
   function addIng() {
     onUpdate({
       ...recipe,
       ingredients: [...recipe.ingredients, { id: "i" + Date.now(), qty: "", unit: "each", name: "", brand: "" }],
     });
-    bump();
+    markEdited();
   }
   function updateStep(idx, val) {
-    const steps = [...recipe.steps];
-    steps[idx] = val;
-    onUpdate({ ...recipe, steps });
-    bump();
+    const nextSteps = steps.map((step, i) =>
+      i === idx ? { ...step, content: val } : step
+    );
+    onUpdate({ ...recipe, steps: nextSteps });
+    markEdited();
   }
   function deleteStep(idx) {
-    onUpdate({ ...recipe, steps: recipe.steps.filter((_, i) => i !== idx) });
-    bump();
+    onUpdate({ ...recipe, steps: steps.filter((_, i) => i !== idx) });
+    markEdited();
   }
   function addStep() {
-    onUpdate({ ...recipe, steps: [...recipe.steps, ""] });
-    bump();
+    onUpdate({
+      ...recipe,
+      steps: [
+        ...steps,
+        { id: "s" + Date.now(), content: "", sortOrder: steps.length },
+      ],
+    });
+    markEdited();
   }
   function addTag(tag) {
     if (!tag.trim() || recipe.tags.includes(tag)) return;
     onUpdate({ ...recipe, tags: [...recipe.tags, tag.trim()] });
-    bump();
+    markEdited();
   }
   function removeTag(tag) {
     onUpdate({ ...recipe, tags: recipe.tags.filter(t => t !== tag) });
-    bump();
+    markEdited();
+  }
+  async function saveRecipe() {
+    try {
+      setSaveState("saving");
+      await onSave({ ...recipe, steps });
+      setSaveState("saved");
+      setTimeout(() => setSaveState("idle"), 1800);
+    } catch (err) {
+      console.error(err);
+      setSaveState("error");
+    }
   }
 
   return (
@@ -207,7 +234,15 @@ function RecipeEditor({ recipe, onUpdate, onDelete, onBack, onAddToWeek, already
           placeholder="Recipe name"
         />
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <SaveIndicator trigger={editTrigger} />
+          <button className="btn btn--primary" onClick={saveRecipe} disabled={saveState === "saving"}>
+            {saveState === "saving" ? "Saving..." : "Save"}
+          </button>
+          {saveState === "saved" && (
+            <span className="text-tertiary mono" style={{ fontSize: 12 }}>Saved</span>
+          )}
+          {saveState === "error" && (
+            <span className="text-tertiary mono" style={{ fontSize: 12 }}>Save failed</span>
+          )}
           {alreadyInWeek ? (
             <button className="btn btn--secondary" disabled>
               <Icon name="check" size={13} /> In this week
@@ -267,18 +302,18 @@ function RecipeEditor({ recipe, onUpdate, onDelete, onBack, onAddToWeek, already
       <div className="editor-section">
         <div className="editor-section__header">
           <span className="eyebrow">Instructions</span>
-          <span className="text-tertiary mono" style={{ fontSize: 11 }}>{recipe.steps.length} steps</span>
+          <span className="text-tertiary mono" style={{ fontSize: 11 }}>{steps.length} steps</span>
         </div>
         <div>
-          {recipe.steps.map((step, idx) => (
+          {steps.map((step, idx) => (
             <div className="step-row" key={idx}>
               <span className="step-row__num mono">{idx + 1}.</span>
               <AutoTextarea
-                value={step}
+                value={step.content}
                 onChange={(v) => updateStep(idx, v)}
                 className="step-row__text"
                 placeholder="Describe this step…"
-                onEnter={() => idx === recipe.steps.length - 1 && addStep()}
+                onEnter={() => idx === steps.length - 1 && addStep()}
                 onBackspaceEmpty={idx > 0 ? () => deleteStep(idx) : null}
               />
               <button className="btn btn--icon step-row__del" onClick={() => deleteStep(idx)}>

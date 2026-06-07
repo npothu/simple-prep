@@ -676,7 +676,14 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
   }
 
   // Render
-  const orderedStoreIds = window.STORES.map((s) => s.id).filter((sid) => (movedAgg.byStore[sid] || []).length > 0);
+  const storeSortOrder = new Map();
+  window.STORES.forEach((s, index) => {
+    storeSortOrder.set(s.id, index);
+    if (s.slug) storeSortOrder.set(s.slug, index);
+  });
+  const orderedStoreIds = Object.keys(movedAgg.byStore)
+    .filter((sid) => (movedAgg.byStore[sid] || []).length > 0)
+    .sort((a, b) => (storeSortOrder.get(a) ?? 999) - (storeSortOrder.get(b) ?? 999));
   const totalItems = orderedStoreIds.reduce((sum, sid) => sum + movedAgg.byStore[sid].length, 0);
 
   // Week label
