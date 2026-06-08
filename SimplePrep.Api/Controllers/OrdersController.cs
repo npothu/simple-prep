@@ -45,6 +45,7 @@ public class OrdersController : ControllerBase
                 o.StoreId,
                 o.Store == null ? UnassignedStoreName : o.Store.Name,
                 o.Status.ToString(),
+                o.TotalCost,
                 o.CreatedAt,
                 o.UpdatedAt,
                 o.Items.Count))
@@ -141,6 +142,28 @@ public class OrdersController : ControllerBase
             return NotFound();
 
         order.Status = status;
+        order.UpdatedAt = DateTime.UtcNow;
+
+        await db.SaveChangesAsync();
+
+        var updatedOrder = await LoadOrderDetailsQuery()
+            .AsNoTracking()
+            .FirstAsync(o => o.Id == id);
+
+        return Ok(MapOrder(updatedOrder));
+    }
+
+    [HttpPatch("api/orders/{id:guid}/cost")]
+    public async Task<ActionResult<OrderResponse>> UpdateCost(Guid id, [FromBody] UpdateOrderCostRequest request)
+    {
+        if (request.TotalCost is decimal totalCost && totalCost < 0)
+            return BadRequest("TotalCost must be null or greater than or equal to zero.");
+
+        var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == id);
+        if (order is null)
+            return NotFound();
+
+        order.TotalCost = request.TotalCost;
         order.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
@@ -305,6 +328,7 @@ public class OrdersController : ControllerBase
             order.StoreId,
             order.Store?.Name ?? UnassignedStoreName,
             order.Status.ToString(),
+            order.TotalCost,
             order.CreatedAt,
             order.UpdatedAt,
             items);

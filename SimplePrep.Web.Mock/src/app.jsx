@@ -72,6 +72,10 @@ function App() {
   const [tweaks, setTweak] = window.useTweaks(TWEAK_DEFAULTS);
   const [storesLoaded, setStoresLoaded] = useState_A(false);
   const [recipesLoaded, setRecipesLoaded] = useState_A(false);
+  const [listsLoaded, setListsLoaded] = useState_A(false);
+  const [planLoaded, setPlanLoaded] = useState_A(false);
+  const [creatingRecipe, setCreatingRecipe] = useState_A(false);
+  const [creatingList, setCreatingList] = useState_A(false);
   const [loadError, setLoadError] = useState_A(null);
 
   // Apply tweaks
@@ -128,6 +132,61 @@ function App() {
     };
   }, []);
 
+  // lists
+  useEffect_A(() => {
+    let cancelled = false;
+
+    async function loadLists() {
+      try {
+        const listsFromApi = await window.api.getShoppingLists();
+        if (cancelled) return;
+
+        setLists(listsFromApi);
+        setListsLoaded(true);
+      } catch (err) {
+        if (cancelled) return;
+
+        console.error(err);
+        setLoadError("Could not load shopping lists from the API.");
+        setListsLoaded(true);
+      }
+    }
+
+    loadLists();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // current weekly plan
+  useEffect_A(() => {
+    if (!storesLoaded || !recipesLoaded || !listsLoaded || planLoaded) return;
+    let cancelled = false;
+
+    async function loadCurrentWeek() {
+      try {
+        const planFromApi = await window.api.getCurrentWeek(recipes);
+        if (cancelled) return;
+
+        setPlan(planFromApi);
+        setPlanLoaded(true);
+      } catch (err) {
+        if (cancelled) return;
+
+        console.error(err);
+        setLoadError("Could not load the current weekly plan from the API.");
+        setPlanLoaded(true);
+      }
+    }
+
+    loadCurrentWeek();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [storesLoaded, recipesLoaded, listsLoaded, planLoaded]);
+
   // Load recipe detail
   useEffect_A(() => {
     if (!route.startsWith("recipes/")) return;
@@ -161,7 +220,113 @@ function App() {
     };
   }, [route, recipes]);
 
-  if (!storesLoaded || !recipesLoaded) {
+  // Preload recipe details for meals so frontend aggregation still has ingredients.
+  useEffect_A(() => {
+    if (!planLoaded) return;
+    const mealRecipeIds = plan.meals.map(m => m.recipeId);
+    const missingRecipeIds = mealRecipeIds.filter(id => {
+      const recipe = recipes.find(r => r.id === id);
+      return recipe && !recipe.detailLoaded;
+    });
+    if (missingRecipeIds.length === 0) return;
+
+    let cancelled = false;
+
+    async function loadMealRecipeDetails() {
+      try {
+        const details = await Promise.all(missingRecipeIds.map(id => window.api.getRecipeDetail(id)));
+        if (cancelled) return;
+
+        setRecipes(currentRecipes =>
+          currentRecipes.map(recipe =>
+            details.find(detail => detail.id === recipe.id) || recipe
+          )
+        );
+      } catch (err) {
+        if (cancelled) return;
+        console.error(err);
+      }
+    }
+
+    loadMealRecipeDetails();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [planLoaded, plan, recipes]);
+
+  // Preload active list details so frontend aggregation still has list items.
+  useEffect_A(() => {
+    if (!planLoaded) return;
+    const missingListIds = plan.activeLists.filter(id => {
+      const list = lists.find(l => l.id === id);
+      return list && !list.detailLoaded;
+    });
+    if (missingListIds.length === 0) return;
+
+    let cancelled = false;
+
+    async function loadActiveListDetails() {
+      try {
+        const details = await Promise.all(missingListIds.map(id => {
+          const existingList = lists.find(l => l.id === id);
+          return window.api.getShoppingListDetail(id, existingList);
+        }));
+        if (cancelled) return;
+
+        setLists(currentLists =>
+          currentLists.map(list =>
+            details.find(detail => detail.id === list.id) || list
+          )
+        );
+      } catch (err) {
+        if (cancelled) return;
+        console.error(err);
+      }
+    }
+
+    loadActiveListDetails();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [planLoaded, plan, lists]);
+
+  // Load shopping list detail
+  useEffect_A(() => {
+    if (!route.startsWith("lists/")) return;
+    const id = route.split("/")[1];
+    const list = lists.find(l => l.id === id);
+    if (!list) return;
+    if (list.detailLoaded) return;
+
+    let cancelled = false;
+
+    async function loadListDetail() {
+      try {
+        const listDetailFromApi = await window.api.getShoppingListDetail(id, list);
+        if (cancelled) return;
+        setLists(currentLists =>
+          currentLists.map(l =>
+            l.id === listDetailFromApi.id
+              ? listDetailFromApi : l
+          )
+        );
+      } catch (err) {
+        if (cancelled) return;
+        console.error(err);
+        setLoadError("Failed to load shopping list detail from the API");
+      }
+    }
+
+    loadListDetail();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [route, lists]);
+
+  if (!storesLoaded || !recipesLoaded || !listsLoaded || !planLoaded) {
     return <div className="app"><main className="main">Loading…</main></div>;
   }
 
@@ -178,38 +343,49 @@ function App() {
   function updateRecipe(updated) {
     setRecipes(rs => rs.map(r => r.id === updated.id ? updated : r));
   }
-  function deleteRecipe(id) {
+  async function deleteRecipe(id) {
     if (!confirm("Delete this recipe?")) return;
+    await window.api.deleteRecipe(id);
     setRecipes(rs => rs.filter(r => r.id !== id));
     // also remove from week
     setPlan(p => ({ ...p, meals: p.meals.filter(m => m.recipeId !== id) }));
     setRoute("recipes");
   }
-  function newRecipe() {
-    const now = Date.now();
-    const r = {
-      id: "r" + now,
-      title: "Untitled recipe",
-      servings: 4,
-      tags: [],
-      ingredients: [{ id: "i" + now, qty: "", unit: "each", name: "", brand: "" }],
-      steps: [{ id: "s" + now, content: "", sortOrder: 0 }],
-      detailLoaded: true,
-    };
-    setRecipes(rs => [...rs, r]);
-    setRoute("recipes/" + r.id);
+  async function newRecipe() {
+    if (creatingRecipe) return;
+    setCreatingRecipe(true);
+    try {
+      const recipe = await window.api.createRecipe();
+      setRecipes(rs => [...rs, recipe]);
+      setRoute("recipes/" + recipe.id);
+    } catch (err) {
+      console.error(err);
+      setLoadError("Could not create recipe.");
+    } finally {
+      setCreatingRecipe(false);
+    }
   }
-  function addRecipeToWeek(recipe) {
-    setPlan(p => {
-      if (p.meals.some(m => m.recipeId === recipe.id)) return p;
-      return {
-        ...p,
-        meals: [...p.meals, {
-          id: "m" + Date.now(), recipeId: recipe.id,
-          servings: recipe.servings, defaultStore: "instacart-kroger",
-        }],
-      };
-    });
+  async function addRecipeToWeek(recipe) {
+    try {
+      if (plan.meals.some(m => m.recipeId === recipe.id)) return;
+      const defaultStoreId = window.STORES[0]?.id;
+      if (!defaultStoreId) return;
+
+      const updatedPlan = await window.api.addWeeklyPlanMeal(plan.id, recipe, defaultStoreId, recipes);
+      setPlan(updatedPlan);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+  async function toggleRecipeInWeek(recipe) {
+    const existingMeal = plan.meals.find(m => m.recipeId === recipe.id);
+
+    if (existingMeal) {
+      await removeMealFromWeek(existingMeal.id);
+      return;
+    }
+
+    await addRecipeToWeek(recipe);
   }
   async function saveRecipe(recipe) {
     const savedRecipe = await window.api.updateRecipe(recipe);
@@ -226,30 +402,102 @@ function App() {
   function updateList(updated) {
     setLists(ls => ls.map(l => l.id === updated.id ? updated : l));
   }
-  function deleteList(id) {
+  async function deleteList(id) {
     if (!confirm("Delete this list?")) return;
+    await window.api.deleteShoppingList(id);
     setLists(ls => ls.filter(l => l.id !== id));
     setPlan(p => ({ ...p, activeLists: p.activeLists.filter(lid => lid !== id) }));
     setRoute("lists");
   }
-  function newList() {
-    const l = {
-      id: "l" + Date.now(),
-      name: "Untitled list",
-      items: [{ id: "li" + Date.now(), qty: "", unit: "each", name: "", brand: "" }],
-      defaultStore: "instacart-kroger",
-    };
-    setLists(ls => [...ls, l]);
-    setRoute("lists/" + l.id);
+  async function newList() {
+    if (creatingList) return;
+    setCreatingList(true);
+    try {
+      const list = await window.api.createShoppingList();
+      setLists(ls => [...ls, list]);
+      setRoute("lists/" + list.id);
+    } catch (err) {
+      console.error(err);
+      setLoadError("Could not create shopping list.");
+    } finally {
+      setCreatingList(false);
+    }
   }
-  function toggleListActive(listId) {
-    setPlan(p => {
-      const has = p.activeLists.includes(listId);
-      return {
-        ...p,
-        activeLists: has ? p.activeLists.filter(x => x !== listId) : [...p.activeLists, listId],
-      };
-    });
+  async function toggleListActive(listId) {
+    try {
+      const has = plan.activeLists.includes(listId);
+
+      if (has) {
+        await window.api.deleteWeeklyPlanList(plan.id, listId);
+        setPlan(p => ({
+          ...p,
+          activeLists: p.activeLists.filter(x => x !== listId),
+          planLists: (p.planLists || []).filter(x => x.shoppingListId !== listId)
+        }));
+        return;
+      }
+
+      const updatedPlan = await window.api.addWeeklyPlanList(plan.id, listId, recipes);
+      setPlan(updatedPlan);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  async function saveList(list) {
+    const savedList = await window.api.updateShoppingList(list);
+
+    setLists(currentLists =>
+      currentLists.map(l =>
+        l.id === savedList.id ? savedList : l
+      )
+    );
+
+    return savedList;
+  }
+
+  async function updateMealInWeek(mealId, changes) {
+    const meal = plan.meals.find(m => m.id === mealId);
+    if (!meal) return;
+    const recipe = recipes.find(r => r.id === meal.recipeId);
+    const updatedPlan = await window.api.updateWeeklyPlanMeal(plan.id, meal, recipe, changes, recipes);
+    setPlan(updatedPlan);
+  }
+
+  async function removeMealFromWeek(mealId) {
+    await window.api.deleteWeeklyPlanMeal(plan.id, mealId);
+    setPlan(p => ({
+      ...p,
+      meals: p.meals.filter(m => m.id !== mealId)
+    }));
+  }
+
+  async function addListToWeek(list) {
+    if (plan.activeLists.includes(list.id)) return;
+    const updatedPlan = await window.api.addWeeklyPlanList(plan.id, list.id, recipes);
+    setPlan(updatedPlan);
+  }
+
+  async function removeListFromWeek(listId) {
+    await window.api.deleteWeeklyPlanList(plan.id, listId);
+    setPlan(p => ({
+      ...p,
+      activeLists: p.activeLists.filter(id => id !== listId),
+      planLists: (p.planLists || []).filter(l => l.shoppingListId !== listId)
+    }));
+  }
+
+  async function addQuickAddToWeek(item) {
+    const updatedPlan = await window.api.addWeeklyPlanQuickAdd(plan.id, item, recipes);
+    setPlan(updatedPlan);
+  }
+
+  async function removeQuickAddFromWeek(quickAddId) {
+    await window.api.deleteWeeklyPlanQuickAdd(plan.id, quickAddId);
+    setPlan(p => ({
+      ...p,
+      quickAdds: p.quickAdds.filter(q => q.id !== quickAddId)
+    }));
   }
 
 
@@ -265,6 +513,13 @@ function App() {
         onChangeWeek={(d) => setWeekOffset(o => Math.max(-1, Math.min(1, o + d)))}
         onOpenRecipe={openRecipe}
         onOpenList={openList}
+        onAddMeal={addRecipeToWeek}
+        onUpdateMeal={updateMealInWeek}
+        onRemoveMeal={removeMealFromWeek}
+        onAddList={addListToWeek}
+        onRemoveList={removeListFromWeek}
+        onAddQuickAdd={addQuickAddToWeek}
+        onRemoveQuickAdd={removeQuickAddFromWeek}
       />
     );
   } else if (route === "recipes") {
@@ -273,8 +528,9 @@ function App() {
         recipes={recipes}
         plan={plan}
         onOpen={openRecipe}
-        onAddToWeek={addRecipeToWeek}
+        onToggleThisWeek={toggleRecipeInWeek}
         onNew={newRecipe}
+        creating={creatingRecipe}
       />
     );
   } else if (route.startsWith("recipes/")) {
@@ -293,23 +549,27 @@ function App() {
           onSave={saveRecipe}
           onDelete={() => deleteRecipe(id)}
           onBack={() => setRoute("recipes")}
-          onAddToWeek={() => addRecipeToWeek(recipe)}
+          onToggleThisWeek={() => toggleRecipeInWeek(recipe)}
           alreadyInWeek={inWeek}
         />
       );
     }
   } else if (route === "lists") {
-    body = <ListsLibrary lists={lists} onOpen={openList} onNew={newList} />;
+    body = <ListsLibrary lists={lists} onOpen={openList} onNew={newList} creating={creatingList} />;
   } else if (route.startsWith("lists/")) {
     const id = route.split("/")[1];
     const list = lists.find(l => l.id === id);
     if (!list) body = <div>List not found. <button className="btn btn--ghost" onClick={() => setRoute("lists")}>Back</button></div>;
+    else if (!list.detailLoaded) {
+      body = <div>Loading list…</div>;
+    }
     else {
       body = (
         <ListEditor
           list={list}
           plan={plan}
           onUpdate={updateList}
+          onSave={saveList}
           onDelete={() => deleteList(id)}
           onBack={() => setRoute("lists")}
           onToggleActive={() => toggleListActive(id)}

@@ -6,6 +6,7 @@ public record OrderResponse(
     Guid? StoreId,
     string StoreName,
     string Status,
+    decimal? TotalCost,
     DateTime CreatedAt,
     DateTime UpdatedAt,
     List<OrderItemResponse> Items);

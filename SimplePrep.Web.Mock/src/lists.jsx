@@ -2,14 +2,14 @@
 
 const { useState: useState_L } = React;
 
-function ListsLibrary({ lists, onOpen, onNew }) {
+function ListsLibrary({ lists, onOpen, onNew, creating }) {
   return (
     <div>
       <div className="page-header">
         <div className="page-header__row">
           <h1 className="h-display">Lists</h1>
-          <button className="btn btn--primary" onClick={onNew}>
-            <Icon name="plus" /> New list
+          <button className="btn btn--primary" onClick={onNew} disabled={creating}>
+            <Icon name="plus" /> {creating ? "Creating..." : "New list"}
           </button>
         </div>
       </div>
@@ -23,7 +23,7 @@ function ListsLibrary({ lists, onOpen, onNew }) {
                 Default store: {window.findStore(l.defaultStore)?.name || "—"}
               </div>
             </div>
-            <span className="list-stack__count">{l.items.length} items</span>
+            <span className="list-stack__count">{l.itemCount ?? l.items.length} items</span>
           </div>
         )}
         {lists.length === 0 &&
@@ -39,26 +39,61 @@ function ListsLibrary({ lists, onOpen, onNew }) {
 
 }
 
-function ListEditor({ list, onUpdate, onDelete, onBack, plan, onToggleActive }) {
-  const [editTrigger, setEditTrigger] = useState_L(0);
+function ListEditor({ list, onUpdate, onSave, onDelete, onBack, plan, onToggleActive }) {
   const [showPreview, setShowPreview] = useState_L(false);
-  const bump = () => setEditTrigger((t) => t + 1);
+  const [saveState, setSaveState] = useState_L("idle");
+  const [saveMessage, setSaveMessage] = useState_L("");
+  const [isDirty, setIsDirty] = useState_L(false);
+  const markEdited = () => {
+    setIsDirty(true);
+    if (saveState === "saved" || saveState === "error") {
+      setSaveState("idle");
+      setSaveMessage("");
+    }
+  };
   const active = plan.activeLists.includes(list.id);
 
-  function setField(key, val) {onUpdate({ ...list, [key]: val });bump();}
+  function setField(key, val) {onUpdate({ ...list, [key]: val });markEdited();}
   function updateItem(idx, item) {
     const items = [...list.items];items[idx] = item;
-    onUpdate({ ...list, items });bump();
+    onUpdate({ ...list, items });markEdited();
   }
   function deleteItem(idx) {
-    onUpdate({ ...list, items: list.items.filter((_, i) => i !== idx) });bump();
+    onUpdate({ ...list, items: list.items.filter((_, i) => i !== idx) });markEdited();
   }
   function addItem() {
     onUpdate({
       ...list,
       items: [...list.items, { id: "li" + Date.now(), qty: "", unit: "each", name: "", brand: "" }]
     });
-    bump();
+    markEdited();
+  }
+  async function saveList() {
+    if (!isDirty) return;
+    if (!list.name.trim()) {
+      setSaveState("error");
+      setSaveMessage("List name is required");
+      return;
+    }
+    if (!(list.items || []).some(i => i.name?.trim())) {
+      setSaveState("error");
+      setSaveMessage("Add at least one item");
+      return;
+    }
+
+    try {
+      setSaveState("saving");
+      setSaveMessage("");
+      await onSave(list);
+      setSaveState("saved");
+      setSaveMessage("Saved");
+      setIsDirty(false);
+      setTimeout(() => setSaveState("idle"), 1800);
+    } catch (err) {
+      console.error(err);
+      setSaveState("error");
+      setSaveMessage("Save failed");
+    }
   }
 
   return (
@@ -75,7 +110,20 @@ function ListEditor({ list, onUpdate, onDelete, onBack, plan, onToggleActive }) 
           placeholder="List name" />
         
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <SaveIndicator trigger={editTrigger} />
+          <button
+            className={`btn ${isDirty ? "btn--primary" : "btn--secondary"}`}
+            onClick={saveList}
+            disabled={saveState === "saving" || !isDirty}
+            title={isDirty ? "Save list changes" : "No changes to save"}
+          >
+            {saveState === "saving" ? "Saving..." : isDirty ? "Save" : "Saved"}
+          </button>
+          {saveState === "saved" && (
+            <span className="text-tertiary mono" style={{ fontSize: 12 }}>{saveMessage}</span>
+          )}
+          {saveState === "error" && (
+            <span className="text-tertiary mono" style={{ fontSize: 12 }}>{saveMessage}</span>
+          )}
           <button className="btn btn--secondary" onClick={() => setShowPreview(true)} title="Preview cart">
             <Icon name="cart" size={13} /> Preview cart
           </button>

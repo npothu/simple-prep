@@ -2,7 +2,7 @@
 
 const { useState: useState_R, useMemo: useMemo_R, useRef: useRef_R } = React;
 
-function RecipesLibrary({ recipes, plan, onOpen, onAddToWeek, onNew }) {
+function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creating }) {
   const [q, setQ] = useState_R("");
   const [activeTag, setActiveTag] = useState_R("all");
 
@@ -26,8 +26,8 @@ function RecipesLibrary({ recipes, plan, onOpen, onAddToWeek, onNew }) {
       <div className="page-header">
         <div className="page-header__row">
           <h1 className="h-display">Recipes</h1>
-          <button className="btn btn--primary" onClick={onNew}>
-            <Icon name="plus" /> New recipe
+          <button className="btn btn--primary" onClick={onNew} disabled={creating}>
+            <Icon name="plus" /> {creating ? "Creating..." : "New recipe"}
           </button>
         </div>
       </div>
@@ -66,18 +66,16 @@ function RecipesLibrary({ recipes, plan, onOpen, onAddToWeek, onNew }) {
               {(r.tags || []).map(t => <span key={t} className="tag" style={{ cursor: "default" }}>{t}</span>)}
             </div>
             <div className="recipe-card__bot">
-              {inWeek.has(r.id) ? (
-                <span className="recipe-card__added">
-                  <Icon name="check" size={12} /> In this week
-                </span>
-              ) : (
-                <button
-                  className="btn btn--secondary btn--sm"
-                  onClick={(e) => { e.stopPropagation(); onAddToWeek(r); }}
-                >
-                  + This week
-                </button>
-              )}
+              <button
+                className={`btn ${inWeek.has(r.id) ? "btn--primary" : "btn--secondary"} btn--sm`}
+                onClick={(e) => { e.stopPropagation(); onToggleThisWeek(r); }}
+              >
+                {inWeek.has(r.id) ? (
+                  <><Icon name="check" size={12} /> This week</>
+                ) : (
+                  "+ This week"
+                )}
+              </button>
             </div>
           </div>
         ))}
@@ -143,11 +141,15 @@ function IngredientRowEditor({ ing, isLast, onChange, onDelete, onEnter, onBacks
   );
 }
 
-function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onAddToWeek, alreadyInWeek }) {
+function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onToggleThisWeek, alreadyInWeek }) {
   const [saveState, setSaveState] = useState_R("idle");
+  const [saveMessage, setSaveMessage] = useState_R("");
+  const [isDirty, setIsDirty] = useState_R(false);
   const markEdited = () => {
+    setIsDirty(true);
     if (saveState === "saved" || saveState === "error") {
       setSaveState("idle");
+      setSaveMessage("");
     }
   };
   const steps = (recipe.steps || []).map((step, idx) =>
@@ -209,14 +211,35 @@ function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onAddToWeek,
     markEdited();
   }
   async function saveRecipe() {
+    if (!isDirty) return;
+    if (!recipe.title.trim()) {
+      setSaveState("error");
+      setSaveMessage("Recipe title is required");
+      return;
+    }
+    if (!(recipe.ingredients || []).some(i => i.name?.trim())) {
+      setSaveState("error");
+      setSaveMessage("Add at least one ingredient");
+      return;
+    }
+    if (!steps.some(s => s.content?.trim())) {
+      setSaveState("error");
+      setSaveMessage("Add at least one instruction");
+      return;
+    }
+
     try {
       setSaveState("saving");
+      setSaveMessage("");
       await onSave({ ...recipe, steps });
       setSaveState("saved");
+      setSaveMessage("Saved");
+      setIsDirty(false);
       setTimeout(() => setSaveState("idle"), 1800);
     } catch (err) {
       console.error(err);
       setSaveState("error");
+      setSaveMessage("Save failed");
     }
   }
 
@@ -234,21 +257,26 @@ function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onAddToWeek,
           placeholder="Recipe name"
         />
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button className="btn btn--primary" onClick={saveRecipe} disabled={saveState === "saving"}>
-            {saveState === "saving" ? "Saving..." : "Save"}
+          <button
+            className={`btn ${isDirty ? "btn--primary" : "btn--secondary"}`}
+            onClick={saveRecipe}
+            disabled={saveState === "saving" || !isDirty}
+            title={isDirty ? "Save recipe changes" : "No changes to save"}
+          >
+            {saveState === "saving" ? "Saving..." : isDirty ? "Save" : "Saved"}
           </button>
           {saveState === "saved" && (
-            <span className="text-tertiary mono" style={{ fontSize: 12 }}>Saved</span>
+            <span className="text-tertiary mono" style={{ fontSize: 12 }}>{saveMessage}</span>
           )}
           {saveState === "error" && (
-            <span className="text-tertiary mono" style={{ fontSize: 12 }}>Save failed</span>
+            <span className="text-tertiary mono" style={{ fontSize: 12 }}>{saveMessage}</span>
           )}
           {alreadyInWeek ? (
-            <button className="btn btn--secondary" disabled>
-              <Icon name="check" size={13} /> In this week
+            <button className="btn btn--primary" onClick={onToggleThisWeek}>
+              <Icon name="check" size={13} /> This week
             </button>
           ) : (
-            <button className="btn btn--secondary" onClick={onAddToWeek}>
+            <button className="btn btn--secondary" onClick={onToggleThisWeek}>
               <Icon name="plus" /> This week
             </button>
           )}

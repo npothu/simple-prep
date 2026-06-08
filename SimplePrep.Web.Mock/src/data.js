@@ -264,7 +264,8 @@ window.findRecipe = function(id, recipes) {
     || window.INITIAL_RECIPES.find(r => r.id === id);
 };
 window.findList = function(id, lists) {
-  return (lists || window.INITIAL_LISTS).find(l => l.id === id);
+  return (lists || []).find(l => l.id === id)
+    || window.INITIAL_LISTS.find(l => l.id === id);
 };
 window.findStore = function(id) {
   return window.STORES.find(s => s.id === id || s.slug === id);

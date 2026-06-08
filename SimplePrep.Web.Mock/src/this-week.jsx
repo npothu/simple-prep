@@ -67,7 +67,7 @@ function ListPicker({ lists, plan, onAdd, onClose }) {
             <span style={{ fontWeight: 500 }}>{l.name}</span>
             {isTaken ?
             <span className="meta" style={{ color: "var(--accent)" }}>Active</span> :
-            <span className="meta">{l.items.length} items</span>
+            <span className="meta">{l.itemCount ?? l.items.length} items</span>
             }
           </div>);
 
@@ -119,7 +119,7 @@ function ListRow({ list, onRemove, onOpen, onPreviewCart }) {
       <div className="list-row__top">
         <span className="list-row__title" onClick={onOpen}>{list.name}</span>
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span className="text-tertiary mono" style={{ fontSize: 12 }}>{list.items.length} items</span>
+          <span className="text-tertiary mono" style={{ fontSize: 12 }}>{list.itemCount ?? list.items.length} items</span>
           <button className="preview-cart-btn" onClick={onPreviewCart} title="Preview cart" aria-label="Preview cart">
             <Icon name="cart" size={13} />
           </button>
@@ -136,7 +136,7 @@ function QuickAddRow({ onAdd }) {
   const [qty, setQty] = useState_TW(1);
   const [unit, setUnit] = useState_TW("each");
   const [name, setName] = useState_TW("");
-  const [store, setStore] = useState_TW("instacart-kroger");
+  const [store, setStore] = useState_TW(window.STORES?.[0]?.id || "");
   const nameRef = useRef_TW(null);
 
   function submit() {
@@ -236,7 +236,7 @@ function EditableQty({ qty, originalQty, unit, onChange }) {
 }
 
 // ---------- Item row (in store card) ----------
-function ItemRow({ item, onToggle, onRename, onChangeQty, onDragStart, onDragEnd, isDragging }) {
+function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragStart, onDragEnd, isDragging }) {
   return (
     <div
       className={`item-row ${item.checked ? "" : "item-row--checked"} ${isDragging ? "item-row--dragging" : ""}`}
@@ -269,6 +269,7 @@ function ItemRow({ item, onToggle, onRename, onChangeQty, onDragStart, onDragEnd
         unit={item.unit}
         onChange={onChangeQty}
       />
+      <UnitSelect value={item.unit} onChange={onChangeUnit} className="select item-row__unit-select" />
     </div>);
 
 }
@@ -338,10 +339,10 @@ function MasonryGrid({ keys, children, columns = 2, gap = 16 }) {
 }
 
 // ---------- Store card ----------
-function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, onRenameItem, onChangeItemQty,
+function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, onRenameItem, onChangeItemQty, onChangeItemUnit,
   onSend, onConfirm, onReset, onSetCost, onDragStartItem, onDragEndItem,
   onDropOnStore, draggingId, dropTarget, setDropTarget,
-  collapsed, onToggleCollapse }) {
+  collapsed, onToggleCollapse, isBusy }) {
   const store = window.findStore(storeId);
   const totalUnchecked = items.filter((i) => i.checked).length;
 
@@ -395,6 +396,7 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
           onToggle={() => onToggleItem(it)}
           onRename={(v) => onRenameItem(it, v)}
           onChangeQty={(n) => onChangeItemQty(it, n)}
+          onChangeUnit={(unit) => onChangeItemUnit(it, unit)}
           onDragStart={(e, item) => onDragStartItem(e, item)}
           onDragEnd={onDragEndItem} />
 
@@ -402,17 +404,17 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
       </div>
       <div className="store-card__footer">
         {status === "draft" &&
-        <button className="btn btn--store" onClick={onSend}>
-            Send to {store.short} <Icon name="external" size={12} />
+        <button className="btn btn--store" onClick={onSend} disabled={isBusy}>
+            {isBusy ? "Opening…" : <>Send to {store.short} <Icon name="external" size={12} /></>}
           </button>
         }
         {status === "pending" &&
         <>
-            <button className="btn btn--primary btn--block" onClick={onConfirm}>
+            <button className="btn btn--primary btn--block" onClick={onConfirm} disabled={isBusy}>
               <Icon name="check" size={13} /> Confirm order placed
             </button>
             <div className="store-card__footer-row">
-              <button className="btn btn--ghost btn--sm" onClick={onSend}>Resend</button>
+              <button className="btn btn--ghost btn--sm" onClick={onSend} disabled={isBusy}>Resend</button>
               <span className="timestamp">Order opened in new tab</span>
             </div>
           </>
@@ -486,79 +488,145 @@ function UnassignedCard({ items, onAssignItem }) {
 // ============================================================
 // THE VIEW
 // ============================================================
-function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList, onChangeWeek, weekOffset }) {
+function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList, onChangeWeek, weekOffset,
+  onAddMeal, onUpdateMeal, onRemoveMeal, onAddList, onRemoveList, onAddQuickAdd, onRemoveQuickAdd }) {
   const [showMealPicker, setShowMealPicker] = useState_TW(false);
   const [showListPicker, setShowListPicker] = useState_TW(false);
   const [draggingId, setDraggingId] = useState_TW(null);
   const [dropTarget, setDropTarget] = useState_TW(null);
   const [collapsedStores, setCollapsedStores] = useState_TW({});
   const [previewCart, setPreviewCart] = useState_TW(null); // {title, subtitle, items}
-
-  const agg = useMemo_TW(() => window.aggregateList(plan, recipes, lists), [plan, recipes, lists]);
+  const [aggregation, setAggregation] = useState_TW({ byStore: {}, unassigned: [] });
+  const [orders, setOrders] = useState_TW([]);
+  const [aggregationLoading, setAggregationLoading] = useState_TW(false);
+  const [aggregationError, setAggregationError] = useState_TW(null);
+  const [busyStoreId, setBusyStoreId] = useState_TW(null);
 
   function updatePlan(fn) {
     setPlan((p) => fn({ ...p }));
   }
 
-  function changeServings(mealId, n) {
-    updatePlan((p) => {
-      p.meals = p.meals.map((m) => m.id === mealId ? { ...m, servings: n } : m);
-      return p;
-    });
+  const planSignature = JSON.stringify({
+    id: plan.id,
+    meals: plan.meals.map(m => [m.id, m.servings, m.defaultStore]),
+    lists: plan.activeLists,
+    quickAdds: plan.quickAdds.map(q => [q.id, q.qty, q.unit, q.name, q.storeId])
+  });
+
+  async function reloadOrders() {
+    const allOrders = await window.api.getOrders();
+    setOrders(allOrders.filter(o => o.weeklyPlanId === plan.id));
   }
-  function changeMealStore(mealId, storeId) {
-    updatePlan((p) => {
-      p.meals = p.meals.map((m) => m.id === mealId ? { ...m, defaultStore: storeId } : m);
-      return p;
-    });
+
+  async function reloadAggregation(sync = false) {
+    const nextAggregation = sync
+      ? await window.api.syncAggregated(plan.id)
+      : await window.api.getAggregated(plan.id);
+
+    setAggregation(nextAggregation);
+    return nextAggregation;
   }
-  function removeMeal(mealId) {
-    updatePlan((p) => {p.meals = p.meals.filter((m) => m.id !== mealId);return p;});
+
+  useEffect_TW(() => {
+    let cancelled = false;
+
+    async function loadAggregation() {
+      setAggregationLoading(true);
+      setAggregationError(null);
+      try {
+        const nextAggregation = await window.api.syncAggregated(plan.id);
+        const allOrders = await window.api.getOrders();
+        if (cancelled) return;
+
+        setAggregation(nextAggregation);
+        setOrders(allOrders.filter(o => o.weeklyPlanId === plan.id));
+      } catch (err) {
+        if (cancelled) return;
+        console.error(err);
+        setAggregationError("Could not load the persisted grocery list.");
+      } finally {
+        if (!cancelled) setAggregationLoading(false);
+      }
+    }
+
+    if (plan.id) loadAggregation();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [planSignature]);
+
+  async function changeServings(mealId, n) {
+    try {
+      await onUpdateMeal(mealId, { servings: n });
+    } catch (err) {
+      console.error(err);
+    }
   }
-  function addMeal(recipe) {
-    updatePlan((p) => {
-      p.meals = [...p.meals, {
-        id: "m" + Date.now(),
-        recipeId: recipe.id,
-        servings: recipe.servings,
-        defaultStore: "instacart-kroger"
-      }];
-      return p;
-    });
+  async function changeMealStore(mealId, storeId) {
+    try {
+      await onUpdateMeal(mealId, { defaultStore: storeId });
+    } catch (err) {
+      console.error(err);
+    }
   }
-  function removeList(listId) {
-    updatePlan((p) => {p.activeLists = p.activeLists.filter((id) => id !== listId);return p;});
+  async function removeMeal(mealId) {
+    try {
+      await onRemoveMeal(mealId);
+    } catch (err) {
+      console.error(err);
+    }
   }
-  function addList(list) {
-    updatePlan((p) => {p.activeLists = [...p.activeLists, list.id];return p;});
+  async function addMeal(recipe) {
+    try {
+      await onAddMeal(recipe);
+    } catch (err) {
+      console.error(err);
+    }
   }
-  function addQuick(it) {
-    updatePlan((p) => {p.quickAdds = [...p.quickAdds, { id: "q" + Date.now(), ...it }];return p;});
+  async function removeList(listId) {
+    try {
+      await onRemoveList(listId);
+    } catch (err) {
+      console.error(err);
+    }
   }
+  async function addList(list) {
+    try {
+      await onAddList(list);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+  async function addQuick(it) {
+    try {
+      await onAddQuickAdd(it);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+  async function patchAggregatedItem(item, changes) {
+    try {
+      await window.api.updateAggregatedItem(plan.id, item, changes);
+      await reloadAggregation(false);
+    } catch (err) {
+      console.error(err);
+      setAggregationError("Could not save the grocery row edit.");
+    }
+  }
+
   function toggleItem(item) {
-    updatePlan((p) => {
-      p.itemState = { ...p.itemState };
-      const cur = p.itemState[item.originalKey] || {};
-      p.itemState[item.originalKey] = { ...cur, checked: !item.checked };
-      return p;
-    });
+    patchAggregatedItem(item, { checked: !item.checked });
   }
   function renameItem(item, newName) {
     if (!newName.trim() || newName === item.displayName) return;
-    updatePlan((p) => {
-      p.itemState = { ...p.itemState };
-      const cur = p.itemState[item.originalKey] || {};
-      p.itemState[item.originalKey] = { ...cur, nameOverride: newName };
-      return p;
-    });
+    patchAggregatedItem(item, { displayName: newName.trim() });
   }
   function changeItemQty(item, newQty) {
-    updatePlan((p) => {
-      p.itemState = { ...p.itemState };
-      const cur = p.itemState[item.originalKey] || {};
-      p.itemState[item.originalKey] = { ...cur, qtyOverride: newQty };
-      return p;
-    });
+    patchAggregatedItem(item, { qty: newQty });
+  }
+  function changeItemUnit(item, unit) {
+    patchAggregatedItem(item, { unit });
   }
 
   // ---- Preview cart helpers ----
@@ -599,80 +667,90 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
   function onDropOnStore(storeId) {
     const item = window.__draggingItem;
     if (!item || item.storeId === storeId) return;
-    // Re-route: change the underlying source meals/lists/quick-adds OR just shift via itemState
-    // Simplest: walk meals/lists/quickAdds and re-target the relevant ones to the new store.
-    // Since multiple sources can produce one aggregated item, we need a different approach for "single item moved":
-    // We'll override store on a per-(name,unit,origin) basis using a __moves map.
-    updatePlan((p) => {
-      p.moves = { ...(p.moves || {}) };
-      p.moves[item.key + "__from__" + item.storeId] = storeId;
-      return p;
-    });
+    patchAggregatedItem(item, { storeId });
   }
 
-  // Apply moves to the aggregated list
-  const moves = plan.moves || {};
-  const movedAgg = useMemo_TW(() => {
-    const byStore = {};
-    const unassigned = [...agg.unassigned];
-    Object.entries(agg.byStore).forEach(([sid, items]) => {
-      items.forEach((it) => {
-        const moveKey = it.key + "__from__" + sid;
-        const targetStore = moves[moveKey] || sid;
-        if (!targetStore) {unassigned.push(it);return;}
-        byStore[targetStore] = byStore[targetStore] || [];
-        // re-key the originalKey to the new store so item state follows
-        const newKey = `${it.key}__${targetStore}`;
-        byStore[targetStore].push({ ...it, storeId: targetStore, originalKey: newKey });
-      });
-    });
-    return { byStore, unassigned };
-  }, [agg, JSON.stringify(moves)]);
-
   function assignUnassigned(item, storeId) {
-    // For quick-adds: change their storeId
-    updatePlan((p) => {
-      p.quickAdds = p.quickAdds.map((q) => {
-        if (!q.storeId && q.name.toLowerCase() === item.name.toLowerCase() && q.unit === item.unit) {
-          return { ...q, storeId };
-        }
-        return q;
-      });
-      return p;
-    });
+    patchAggregatedItem(item, { storeId });
   }
 
   // Store status actions
-  function sendStore(storeId) {
-    updatePlan((p) => {
-      p.storeStatus = { ...p.storeStatus, [storeId]: { status: "pending" } };
-      return p;
-    });
-    window.open("about:blank", "_blank");
+  function openHandoff(handoff, targetName) {
+    if (handoff.handoffType === "RedirectUrl" && handoff.url) {
+      window.open(handoff.url, targetName);
+      return;
+    }
+
+    if (handoff.handoffType === "FormPost" && handoff.actionUrl) {
+      const form = document.createElement("form");
+      form.method = handoff.method || "POST";
+      form.action = handoff.actionUrl;
+      form.target = targetName;
+      Object.entries(handoff.fields || {}).forEach(([name, value]) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+      form.remove();
+      return;
+    }
+
+    throw new Error("Unsupported cart handoff response.");
   }
-  function confirmStore(storeId) {
-    const now = new Date();
-    const ts = now.toLocaleDateString("en-US", { month: "short", day: "numeric" }) +
-    ", " + now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    updatePlan((p) => {
-      p.storeStatus = { ...p.storeStatus, [storeId]: { status: "confirmed", confirmedAt: ts } };
-      return p;
-    });
+
+  async function sendStore(storeId) {
+    if (busyStoreId) return;
+    setBusyStoreId(storeId);
+    setAggregationError(null);
+    const targetName = `simpleprep_cart_${storeId}`;
+    const opened = window.open("about:blank", targetName);
+
+    try {
+      await reloadAggregation(true);
+      const order = await window.api.createOrder(plan.id, storeId);
+      const handoff = await window.api.createCartHandoff(order.id);
+      openHandoff(handoff, targetName);
+      if (opened) opened.focus();
+      await window.api.updateOrderStatus(order.id, "Submitted");
+      await reloadOrders();
+    } catch (err) {
+      if (opened) opened.close();
+      console.error(err);
+      setAggregationError(err.body || "Could not create the cart handoff.");
+    } finally {
+      setBusyStoreId(null);
+    }
   }
-  function resetStore(storeId) {
-    updatePlan((p) => {
-      const ss = { ...p.storeStatus };
-      delete ss[storeId];
-      p.storeStatus = ss;
-      return p;
-    });
+
+  async function confirmStore(storeId) {
+    const order = orders.find(o => (o.storeId || null) === (storeId || null));
+    if (!order) return;
+    await window.api.updateOrderStatus(order.id, "Completed");
+    await reloadOrders();
   }
-  function setStoreCost(storeId, cost) {
-    updatePlan((p) => {
-      const prev = (p.storeStatus || {})[storeId] || { status: "confirmed" };
-      p.storeStatus = { ...p.storeStatus, [storeId]: { ...prev, cost } };
-      return p;
-    });
+  async function resetStore(storeId) {
+    const order = orders.find(o => (o.storeId || null) === (storeId || null));
+    if (!order) return;
+    await window.api.updateOrderStatus(order.id, "Draft");
+    await reloadOrders();
+  }
+  async function setStoreCost(storeId, cost) {
+    const order = orders.find(o => (o.storeId || null) === (storeId || null));
+    if (!order) return;
+    await window.api.updateOrderCost(order.id, cost);
+    await reloadOrders();
+  }
+
+  function formatTimestamp(value) {
+    if (!value) return "";
+    const dt = new Date(value);
+    if (Number.isNaN(dt.getTime())) return "";
+    return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) +
+      ", " + dt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   }
 
   // Render
@@ -681,10 +759,10 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
     storeSortOrder.set(s.id, index);
     if (s.slug) storeSortOrder.set(s.slug, index);
   });
-  const orderedStoreIds = Object.keys(movedAgg.byStore)
-    .filter((sid) => (movedAgg.byStore[sid] || []).length > 0)
+  const orderedStoreIds = Object.keys(aggregation.byStore)
+    .filter((sid) => (aggregation.byStore[sid] || []).length > 0)
     .sort((a, b) => (storeSortOrder.get(a) ?? 999) - (storeSortOrder.get(b) ?? 999));
-  const totalItems = orderedStoreIds.reduce((sum, sid) => sum + movedAgg.byStore[sid].length, 0);
+  const totalItems = orderedStoreIds.reduce((sum, sid) => sum + aggregation.byStore[sid].length, 0);
 
   // Week label
   const weekLabels = [
@@ -696,26 +774,18 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
   const currentLabel = weekLabels[weekIdx];
 
   // Week cost summary: sum costs across confirmed orders + count orders with cost / total confirmed
-  const confirmedEntries = Object.values(plan.storeStatus || {}).filter((s) => s.status === "confirmed");
-  const withCost = confirmedEntries.filter((s) => typeof s.cost === "number");
-  const weekTotalCost = withCost.reduce((sum, s) => sum + s.cost, 0);
+  const completedOrders = orders.filter((o) => o.uiStatus === "confirmed");
+  const withCost = completedOrders.filter((o) => typeof o.totalCost === "number");
+  const weekTotalCost = withCost.reduce((sum, o) => sum + o.totalCost, 0);
   const showWeekCost = withCost.length > 0;
 
   // Reused by single-card and masonry layouts
   function renderStoreCard(sid) {
-    const items = movedAgg.byStore[sid].map((it) => {
-      const ov = plan.itemState && plan.itemState[it.originalKey];
-      const baseQty = it.qty;
-      const qtyOverride = ov && typeof ov.qtyOverride === "number" ? ov.qtyOverride : null;
-      return {
-        ...it,
-        qty: qtyOverride != null ? qtyOverride : baseQty,
-        originalQty: qtyOverride != null ? baseQty : null,
-        checked: ov && typeof ov.checked === "boolean" ? ov.checked : true,
-        displayName: ov && ov.nameOverride ? ov.nameOverride : it.name,
-      };
-    });
-    const ss = (plan.storeStatus || {})[sid] || { status: "draft" };
+    const items = aggregation.byStore[sid];
+    const order = orders.find(o => (o.storeId || null) === (sid || null));
+    const ss = order
+      ? { status: order.uiStatus, confirmedAt: formatTimestamp(order.updatedAt), cost: order.totalCost }
+      : { status: "draft" };
     return (
       <StoreCard
         key={sid}
@@ -729,10 +799,12 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
         onToggleItem={toggleItem}
         onRenameItem={renameItem}
         onChangeItemQty={changeItemQty}
+        onChangeItemUnit={changeItemUnit}
         onSend={() => sendStore(sid)}
         onConfirm={() => confirmStore(sid)}
         onReset={() => resetStore(sid)}
         onSetCost={(c) => setStoreCost(sid, c)}
+        isBusy={busyStoreId === sid}
         onDragStartItem={onDragStartItem}
         onDragEndItem={onDragEndItem}
         onDropOnStore={onDropOnStore}
@@ -748,7 +820,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
       <div className="page-header">
         <div className="page-header__row">
           <h1 className="h-display">This Week's Meal Plan</h1>
-          <SaveIndicator trigger={JSON.stringify({ m: plan.meals.length, q: plan.quickAdds.length, s: Object.keys(plan.storeStatus || {}).length })} />
+          <SaveIndicator trigger={JSON.stringify({ m: plan.meals.length, q: plan.quickAdds.length, orders: orders.length, items: totalItems })} />
         </div>
         <div className="week-nav">
           <button onClick={() => onChangeWeek(-1)} aria-label="Previous week"><Icon name="chevron-left" /></button>
@@ -767,7 +839,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
           {showWeekCost && (
             <span className="week-cost-summary">
               <span className="week-cost-summary__total">${weekTotalCost.toFixed(2)}</span>
-              <span className="week-cost-summary__count">· {withCost.length} of {confirmedEntries.length} order{confirmedEntries.length === 1 ? "" : "s"}</span>
+              <span className="week-cost-summary__count">· {withCost.length} of {completedOrders.length} order{completedOrders.length === 1 ? "" : "s"}</span>
             </span>
           )}
         </div>
@@ -865,7 +937,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
                     <button
                   className="btn--icon btn"
                   style={{ width: 22, height: 22 }}
-                  onClick={() => updatePlan((p) => {p.quickAdds = p.quickAdds.filter((x) => x.id !== q.id);return p;})}>
+                  onClick={() => onRemoveQuickAdd(q.id).catch(console.error)}>
                   
                       <Icon name="x" size={12} />
                     </button>
@@ -885,8 +957,24 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
             </span>
           </div>
 
-          {movedAgg.unassigned.length > 0 &&
-          <UnassignedCard items={movedAgg.unassigned} onAssignItem={assignUnassigned} />
+          {aggregationError && (
+            <div style={{
+              marginBottom: 12, padding: 12,
+              border: "1px solid var(--border)", borderRadius: 8,
+              color: "var(--text-secondary)"
+            }}>
+              {aggregationError}
+            </div>
+          )}
+
+          {aggregationLoading && orderedStoreIds.length === 0 && (
+            <div style={{ padding: 24, color: "var(--text-tertiary)" }}>
+              Loading grocery rows…
+            </div>
+          )}
+
+          {aggregation.unassigned.length > 0 &&
+          <UnassignedCard items={aggregation.unassigned} onAssignItem={assignUnassigned} />
           }
 
           <div className={orderedStoreIds.length === 1 ? "stores-grid stores-grid--single" : ""}>

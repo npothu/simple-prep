@@ -7,6 +7,7 @@ public record OrderSummaryResponse(
     Guid? StoreId,
     string StoreName,
     string Status,
+    decimal? TotalCost,
     DateTime CreatedAt,
     DateTime UpdatedAt,
     int ItemCount);

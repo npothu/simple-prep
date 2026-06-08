@@ -6,6 +6,7 @@ public class Order
     public Guid WeeklyPlanId { get; set; }
     public Guid? StoreId { get; set; }
     public OrderStatus Status { get; set; } = OrderStatus.Draft;
+    public decimal? TotalCost { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<OrderItem> Items { get; set; } = new List<OrderItem>();

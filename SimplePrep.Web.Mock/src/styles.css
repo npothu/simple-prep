@@ -1817,6 +1817,15 @@ a {
   padding-right: 4px;
 }
 
+.item-row__unit-select {
+  width: 72px;
+  min-width: 72px;
+  padding: 3px 20px 3px 7px;
+  background-position: right 7px center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 /* Preview cart icon button — compact, square */
 .preview-cart-btn {
   background: transparent;

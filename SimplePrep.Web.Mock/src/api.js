@@ -48,6 +48,25 @@ function mapRecipeDetail(dto) {
     };
 }
 
+function blankRecipeCreateRequest() {
+    return {
+        title: "Untitled recipe",
+        servings: 4,
+        tags: [],
+        ingredients: [{
+            name: "New ingredient",
+            quantity: 1,
+            unit: "each",
+            productLine: null,
+            sortOrder: 0
+        }],
+        steps: [{
+            sortOrder: 0,
+            content: "Add instructions."
+        }]
+    };
+}
+
 function mapRecipeUpdateRequest(recipe) {
     return {
         title: recipe.title.trim(),
@@ -73,8 +92,243 @@ function mapRecipeUpdateRequest(recipe) {
     };
 }
 
+function mapShoppingListSummary(dto) {
+    return {
+        id: dto.id,
+        name: dto.name,
+        createdAt: dto.createdAt,
+        updatedAt: dto.updatedAt,
+        itemCount: dto.itemCount,
+        items: [],
+        defaultStore: getDefaultStoreId(),
+        detailLoaded: false
+    };
+}
+
+function mapShoppingListDetail(dto, existingList) {
+    return {
+        id: dto.id,
+        name: dto.name,
+        createdAt: dto.createdAt,
+        updatedAt: dto.updatedAt,
+        itemCount: (dto.items || []).length,
+        defaultStore: existingList?.defaultStore || getDefaultStoreId(),
+        items: (dto.items || [])
+            .slice()
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map(i => ({
+                id: i.id,
+                name: i.name,
+                qty: i.quantity,
+                unit: i.unit,
+                brand: i.productLine || "",
+                sortOrder: i.sortOrder
+            })),
+        detailLoaded: true
+    };
+}
+
+function blankShoppingListCreateRequest() {
+    return {
+        name: "Untitled list",
+        items: [{
+            name: "New item",
+            quantity: 1,
+            unit: "each",
+            productLine: null,
+            sortOrder: 0
+        }]
+    };
+}
+
+function mapShoppingListUpdateRequest(list) {
+    return {
+        name: list.name.trim(),
+        items: (list.items || [])
+            .filter(i => i.name?.trim())
+            .map((i, index) => ({
+                id: isGuid(i.id) ? i.id : null,
+                name: i.name.trim(),
+                quantity: Number(i.qty) || 0,
+                unit: i.unit || "each",
+                productLine: i.brand?.trim() || null,
+                sortOrder: index
+            }))
+    };
+}
+
+function mapWeeklyPlan(dto, recipes) {
+    return {
+        id: dto.id,
+        weekStartDate: dto.weekStartDate,
+        createdAt: dto.createdAt,
+        updatedAt: dto.updatedAt,
+        meals: (dto.meals || []).map(m => {
+            const recipe = (recipes || []).find(r => r.id === m.recipeId);
+            const multiplier = Number(m.servingMultiplier) || 1;
+            return {
+                id: m.id,
+                recipeId: m.recipeId,
+                recipeTitle: m.recipeTitle,
+                servingMultiplier: multiplier,
+                servings: recipe ? Math.max(1, Math.round(Number(recipe.servings) * multiplier)) : multiplier,
+                defaultStore: m.defaultStoreId,
+                defaultStoreName: m.defaultStoreName
+            };
+        }),
+        activeLists: (dto.lists || []).map(l => l.shoppingListId),
+        planLists: (dto.lists || []).map(l => ({
+            id: l.id,
+            shoppingListId: l.shoppingListId,
+            shoppingListName: l.shoppingListName
+        })),
+        quickAdds: (dto.quickAdds || []).map(q => ({
+            id: q.id,
+            name: q.name,
+            qty: q.quantity,
+            unit: q.unit,
+            brand: q.productLine || "",
+            storeId: q.storeId,
+            storeName: q.storeName
+        })),
+        itemState: {},
+        moves: {},
+        storeStatus: {}
+    };
+}
+
+function mapAddMealRequest(recipe, defaultStoreId) {
+    return {
+        recipeId: recipe.id,
+        servingMultiplier: 1,
+        defaultStoreId
+    };
+}
+
+function mapUpdateMealRequest(meal, recipe, changes) {
+    const nextServings = changes.servings ?? meal.servings;
+    const nextStoreId = changes.defaultStore ?? meal.defaultStore;
+    return {
+        servingMultiplier: recipe ? Number(nextServings) / Number(recipe.servings || 1) : Number(meal.servingMultiplier || 1),
+        defaultStoreId: nextStoreId
+    };
+}
+
+function mapQuickAddRequest(item) {
+    return {
+        name: item.name.trim(),
+        quantity: Number(item.qty) || 1,
+        unit: item.unit || "each",
+        productLine: item.brand?.trim() || null,
+        storeId: item.storeId
+    };
+}
+
+function mapAggregatedList(dto) {
+    const byStore = {};
+    const unassigned = [];
+
+    (dto.stores || []).forEach(group => {
+        const items = (group.items || []).map(item => ({
+            id: item.id,
+            key: item.id,
+            originalKey: item.id,
+            name: item.name,
+            displayName: item.productNameOverride || item.name,
+            brand: item.productLine || "",
+            unit: item.unit,
+            qty: Number(item.quantity),
+            originalQty: null,
+            storeId: group.storeId,
+            storeName: group.storeName,
+            suggestedStoreId: item.suggestedStoreId,
+            suggestedStoreName: item.suggestedStoreName,
+            productNameOverride: item.productNameOverride || "",
+            checked: !!item.isChecked,
+            sources: (item.sourceTags || []).map(tag => ({
+                kind: tag.toLowerCase().includes("quick") ? "quick" : tag.toLowerCase().includes("list") ? "list" : "recipe",
+                label: tag
+            }))
+        }));
+
+        if (group.storeId) {
+            byStore[group.storeId] = items;
+        } else {
+            unassigned.push(...items);
+        }
+    });
+
+    return { byStore, unassigned };
+}
+
+function mapAggregatedItemPatch(item, changes = {}) {
+    const next = { ...item, ...changes };
+    const displayName = next.displayName || next.name;
+    const productNameOverride = displayName && displayName !== next.name ? displayName : null;
+
+    return {
+        quantity: Number(next.qty) || 0,
+        unit: next.unit || "each",
+        storeId: next.storeId || null,
+        productNameOverride,
+        isChecked: !!next.checked
+    };
+}
+
+function mapOrderStatus(status) {
+    const normalized = (status || "Draft").toLowerCase();
+    if (normalized === "submitted") return "pending";
+    if (normalized === "completed") return "confirmed";
+    return "draft";
+}
+
+function mapOrderSummary(dto) {
+    return {
+        id: dto.id,
+        weeklyPlanId: dto.weeklyPlanId,
+        weekStartDate: dto.weekStartDate,
+        storeId: dto.storeId,
+        storeName: dto.storeName,
+        status: dto.status,
+        uiStatus: mapOrderStatus(dto.status),
+        totalCost: dto.totalCost == null ? null : Number(dto.totalCost),
+        createdAt: dto.createdAt,
+        updatedAt: dto.updatedAt,
+        itemCount: dto.itemCount
+    };
+}
+
+function mapOrder(dto) {
+    return {
+        id: dto.id,
+        weeklyPlanId: dto.weeklyPlanId,
+        storeId: dto.storeId,
+        storeName: dto.storeName,
+        status: dto.status,
+        uiStatus: mapOrderStatus(dto.status),
+        totalCost: dto.totalCost == null ? null : Number(dto.totalCost),
+        createdAt: dto.createdAt,
+        updatedAt: dto.updatedAt,
+        items: (dto.items || []).map(i => ({
+            id: i.id,
+            sourceAggregatedItemId: i.sourceAggregatedItemId,
+            name: i.name,
+            qty: Number(i.quantity),
+            unit: i.unit,
+            brand: i.productLine || "",
+            displayName: i.productNameOverride || i.name,
+            sourceTags: i.sourceTags || [],
+            sortOrder: i.sortOrder
+        }))
+    };
+}
+
 function isGuid(id) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
+function getDefaultStoreId() {
+    return window.STORES?.[0]?.id || "instacart-publix";
 }
 
 window.api = {
@@ -84,6 +338,27 @@ window.api = {
         });
         if (!res.ok) {
             throw new Error(`GET ${path} failed: ${res.status}`);
+        }
+
+        return res.json();
+    },
+
+    async post(path, body) {
+        const res = await fetch(`${window.API_BASE_URL}${path}`, {
+            method: "POST",
+            headers: {
+                "Accept": "application/json",
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+
+        if (!res.ok) {
+            const message = await res.text();
+            const err = new Error(`POST ${path} failed: ${res.status}`);
+            err.status = res.status;
+            err.body = message;
+            throw err;
         }
 
         return res.json();
@@ -106,9 +381,46 @@ window.api = {
         return res.json();
     },
 
+    async delete(path) {
+        const res = await fetch(`${window.API_BASE_URL}${path}`, {
+            method: "DELETE",
+            headers: { Accept: "application/json" }
+        });
+
+        if (!res.ok) {
+            throw new Error(`DELETE ${path} failed: ${res.status}`);
+        }
+    },
+
+    async patch(path, body) {
+        const res = await fetch(`${window.API_BASE_URL}${path}`, {
+            method: "PATCH",
+            headers: {
+                "Accept": "application/json",
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+
+        if (!res.ok) {
+            const message = await res.text();
+            const err = new Error(`PATCH ${path} failed: ${res.status}`);
+            err.status = res.status;
+            err.body = message;
+            throw err;
+        }
+
+        return res.json();
+    },
+
     async getRecipes() {
         const recipes = await this.get("/api/recipes");
         return recipes.map(mapRecipeSummary);
+    },
+
+    async createRecipe() {
+        const recipe = await this.post("/api/recipes", blankRecipeCreateRequest());
+        return mapRecipeDetail(recipe);
     },
 
     async getRecipeDetail(id) {
@@ -119,5 +431,131 @@ window.api = {
     async updateRecipe(recipe) {
         const saved = await this.put(`/api/recipes/${recipe.id}`, mapRecipeUpdateRequest(recipe));
         return mapRecipeDetail(saved);
+    },
+
+    async deleteRecipe(id) {
+        await this.delete(`/api/recipes/${id}`);
+    },
+
+    async getShoppingLists() {
+        const lists = await this.get("/api/lists");
+        return lists.map(mapShoppingListSummary);
+    },
+
+    async createShoppingList() {
+        const list = await this.post("/api/lists", blankShoppingListCreateRequest());
+        return mapShoppingListDetail(list);
+    },
+
+    async getShoppingListDetail(id, existingList) {
+        const list = await this.get(`/api/lists/${id}`);
+        return mapShoppingListDetail(list, existingList);
+    },
+
+    async updateShoppingList(list) {
+        const saved = await this.put(`/api/lists/${list.id}`, mapShoppingListUpdateRequest(list));
+        return mapShoppingListDetail(saved, list);
+    },
+
+    async deleteShoppingList(id) {
+        await this.delete(`/api/lists/${id}`);
+    },
+
+    async getCurrentWeek(recipes) {
+        const plan = await this.get("/api/weeks/current");
+        return mapWeeklyPlan(plan, recipes);
+    },
+
+    async getWeekByDate(weekStartDate, recipes) {
+        const plan = await this.get(`/api/weeks/${weekStartDate}`);
+        return mapWeeklyPlan(plan, recipes);
+    },
+
+    async addWeeklyPlanMeal(weekId, recipe, defaultStoreId, recipes) {
+        const plan = await this.post(`/api/weeks/${weekId}/meals`, mapAddMealRequest(recipe, defaultStoreId));
+        return mapWeeklyPlan(plan, recipes);
+    },
+
+    async updateWeeklyPlanMeal(weekId, meal, recipe, changes, recipes) {
+        const plan = await this.put(`/api/weeks/${weekId}/meals/${meal.id}`, mapUpdateMealRequest(meal, recipe, changes));
+        return mapWeeklyPlan(plan, recipes);
+    },
+
+    async deleteWeeklyPlanMeal(weekId, mealId) {
+        await this.delete(`/api/weeks/${weekId}/meals/${mealId}`);
+    },
+
+    async addWeeklyPlanList(weekId, listId, recipes) {
+        const plan = await this.post(`/api/weeks/${weekId}/lists/${listId}`, null);
+        return mapWeeklyPlan(plan, recipes);
+    },
+
+    async deleteWeeklyPlanList(weekId, listId) {
+        await this.delete(`/api/weeks/${weekId}/lists/${listId}`);
+    },
+
+    async addWeeklyPlanQuickAdd(weekId, item, recipes) {
+        const plan = await this.post(`/api/weeks/${weekId}/quick-add`, mapQuickAddRequest(item));
+        return mapWeeklyPlan(plan, recipes);
+    },
+
+    async deleteWeeklyPlanQuickAdd(weekId, quickAddId) {
+        await this.delete(`/api/weeks/${weekId}/quick-add/${quickAddId}`);
+    },
+
+    async syncAggregated(weekId) {
+        const aggregated = await this.post(`/api/weeks/${weekId}/aggregated/sync`, null);
+        return mapAggregatedList(aggregated);
+    },
+
+    async getAggregated(weekId) {
+        const aggregated = await this.get(`/api/weeks/${weekId}/aggregated`);
+        return mapAggregatedList(aggregated);
+    },
+
+    async updateAggregatedItem(weekId, item, changes) {
+        await this.patch(
+            `/api/weeks/${weekId}/aggregated/items/${item.id}`,
+            mapAggregatedItemPatch(item, changes)
+        );
+    },
+
+    async getOrders() {
+        const orders = await this.get("/api/orders");
+        return orders.map(mapOrderSummary);
+    },
+
+    async getOrder(id) {
+        const order = await this.get(`/api/orders/${id}`);
+        return mapOrder(order);
+    },
+
+    async createOrder(weekId, storeId) {
+        try {
+            const order = await this.post(`/api/weeks/${weekId}/orders`, { storeId: storeId || null });
+            return mapOrder(order);
+        } catch (err) {
+            if (err.status !== 409) throw err;
+
+            const orders = await this.getOrders();
+            const existing = orders.find(o => o.weeklyPlanId === weekId && (o.storeId || null) === (storeId || null));
+            if (!existing) throw err;
+
+            return this.getOrder(existing.id);
+        }
+    },
+
+    async updateOrderStatus(orderId, status) {
+        const order = await this.patch(`/api/orders/${orderId}/status`, { status });
+        return mapOrder(order);
+    },
+
+    async updateOrderCost(orderId, totalCost) {
+        const order = await this.patch(`/api/orders/${orderId}/cost`, { totalCost });
+        return mapOrder(order);
+    },
+
+    async createCartHandoff(orderId) {
+        return this.post(`/api/orders/${orderId}/cart-handoff`, null);
     }
 };

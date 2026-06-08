@@ -65,6 +65,28 @@ Accept: application/json
 }
 
 ###
+# Orders: update total cost
+
+PATCH {{SimplePrep.Api_HostAddress}}/api/orders/{{orderId}}/cost
+Content-Type: application/json
+Accept: application/json
+
+{
+  "totalCost": 87.42
+}
+
+###
+# Orders: clear total cost
+
+PATCH {{SimplePrep.Api_HostAddress}}/api/orders/{{orderId}}/cost
+Content-Type: application/json
+Accept: application/json
+
+{
+  "totalCost": null
+}
+
+###
 # Orders: missing non-null store should return 400
 
 POST {{SimplePrep.Api_HostAddress}}/api/weeks/{{weekId}}/orders
@@ -84,4 +106,15 @@ Accept: application/json
 
 {
   "status": "Packed"
+}
+
+###
+# Orders: negative cost should return 400
+
+PATCH {{SimplePrep.Api_HostAddress}}/api/orders/{{orderId}}/cost
+Content-Type: application/json
+Accept: application/json
+
+{
+  "totalCost": -1
 }
