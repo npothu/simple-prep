@@ -323,6 +323,82 @@ function mapOrder(dto) {
     };
 }
 
+function formatHistoryWeekLabel(weekStartDate) {
+    const start = new Date(`${weekStartDate}T00:00:00`);
+    if (Number.isNaN(start.getTime())) return weekStartDate;
+
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+
+    const startText = start.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const endText = end.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return `${startText} - ${endText}`;
+}
+
+function formatHistoryOrderTime(value) {
+    const dt = new Date(value);
+    if (Number.isNaN(dt.getTime())) return "";
+    return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) +
+        ", " + dt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+function mapHistorySnapshot(dto) {
+    const data = dto.data || {};
+    return {
+        id: dto.id,
+        weeklyPlanId: dto.weeklyPlanId,
+        weekStart: dto.weekStartDate,
+        weekLabel: formatHistoryWeekLabel(dto.weekStartDate),
+        createdAt: dto.createdAt,
+        updatedAt: dto.updatedAt,
+        meals: (data.meals || []).map(m => ({
+            id: m.mealId,
+            recipeId: m.recipeId,
+            title: m.recipeTitle,
+            servings: m.servings,
+            defaultStoreId: m.defaultStoreId,
+            defaultStoreName: m.defaultStoreName
+        })),
+        lists: (data.lists || []).map(l => ({
+            id: l.planListId,
+            shoppingListId: l.shoppingListId,
+            name: l.shoppingListName
+        })),
+        quickAdds: (data.quickAdds || []).map(q => ({
+            id: q.quickAddId,
+            name: q.name,
+            qty: Number(q.quantity),
+            unit: q.unit,
+            brand: q.productLine || "",
+            storeId: q.storeId,
+            storeName: q.storeName
+        })),
+        orders: (data.orders || []).map(o => {
+            const store = window.findStore?.(o.storeId);
+            const status = mapOrderStatus(o.status);
+            return {
+                id: o.orderId,
+                storeId: o.storeId,
+                store: o.storeName,
+                colorVar: store?.colorVar || "--store-amazon-standard",
+                status,
+                rawStatus: o.status,
+                at: formatHistoryOrderTime(o.updatedAt),
+                items: (o.items || []).length,
+                cost: o.totalCost == null ? null : Number(o.totalCost),
+                orderItems: (o.items || []).map(i => ({
+                    id: i.orderItemId,
+                    name: i.productNameOverride || i.name,
+                    qty: Number(i.quantity),
+                    unit: i.unit,
+                    brand: i.productLine || "",
+                    sourceTags: i.sourceTags || []
+                }))
+            };
+        })
+    };
+}
+
 function isGuid(id) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
@@ -538,7 +614,11 @@ window.api = {
             if (err.status !== 409) throw err;
 
             const orders = await this.getOrders();
-            const existing = orders.find(o => o.weeklyPlanId === weekId && (o.storeId || null) === (storeId || null));
+            const existing = orders.find(o =>
+                o.weeklyPlanId === weekId &&
+                (o.storeId || null) === (storeId || null) &&
+                !["Completed", "Cancelled"].includes(o.status)
+            );
             if (!existing) throw err;
 
             return this.getOrder(existing.id);
@@ -557,5 +637,15 @@ window.api = {
 
     async createCartHandoff(orderId) {
         return this.post(`/api/orders/${orderId}/cart-handoff`, null);
+    },
+
+    async getHistoryWeeks() {
+        const snapshots = await this.get("/api/history/weeks");
+        return snapshots.map(mapHistorySnapshot);
+    },
+
+    async getHistoryWeek(weekStartDate) {
+        const snapshot = await this.get(`/api/history/weeks/${weekStartDate}`);
+        return mapHistorySnapshot(snapshot);
     }
 };

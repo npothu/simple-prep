@@ -4,6 +4,7 @@ using SimplePrep.Api.Data;
 using SimplePrep.Api.Domain;
 using SimplePrep.Api.Dtos;
 using SimplePrep.Api.Services.Aggregation;
+using SimplePrep.Api.Services.History;
 
 namespace SimplePrep.Api.Controllers;
 
@@ -15,11 +16,16 @@ public class WeeksController : ControllerBase
     private static readonly DayOfWeek PlanningRolloverDay = DayOfWeek.Friday;
     private readonly AppDbContext db;
     private readonly IPersistedAggregationService persistedAggregationService;
+    private readonly IWeeklyHistorySnapshotService weeklyHistorySnapshotService;
 
-    public WeeksController(AppDbContext _db, IPersistedAggregationService _persistedAggregationService)
+    public WeeksController(
+        AppDbContext _db,
+        IPersistedAggregationService _persistedAggregationService,
+        IWeeklyHistorySnapshotService _weeklyHistorySnapshotService)
     {
         db = _db;
         persistedAggregationService = _persistedAggregationService;
+        weeklyHistorySnapshotService = _weeklyHistorySnapshotService;
     }
 
     [HttpGet("current")]
@@ -77,6 +83,7 @@ public class WeeksController : ControllerBase
 
         plan.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
 
         return Ok(MapWeeklyPlan(await LoadWeekOrThrowAsync(weekId)));
     }
@@ -107,6 +114,7 @@ public class WeeksController : ControllerBase
         plan.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
 
         return Ok(MapWeeklyPlan(await LoadWeekOrThrowAsync(weekId)));
     }
@@ -129,6 +137,7 @@ public class WeeksController : ControllerBase
         plan.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
 
         return NoContent();
     }
@@ -159,6 +168,7 @@ public class WeeksController : ControllerBase
 
         plan.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
 
         return Ok(MapWeeklyPlan(await LoadWeekOrThrowAsync(weekId)));
     }
@@ -181,6 +191,7 @@ public class WeeksController : ControllerBase
         plan.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
 
         return NoContent();
     }
@@ -211,6 +222,7 @@ public class WeeksController : ControllerBase
 
         plan.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
 
         return Ok(MapWeeklyPlan(await LoadWeekOrThrowAsync(weekId)));
     }
@@ -233,6 +245,7 @@ public class WeeksController : ControllerBase
         plan.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
 
         return NoContent();
     }

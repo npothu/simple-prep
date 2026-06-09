@@ -3,6 +3,7 @@ using Npgsql;
 using SimplePrep.Api.Data;
 using SimplePrep.Api.Domain;
 using SimplePrep.Api.Services.Aggregation;
+using SimplePrep.Api.Services.History;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using OpenTelemetry.Resources;
 
@@ -25,6 +26,7 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<IWeeklyAggregationService, WeeklyAggregationService>();
 builder.Services.AddScoped<IAggregationCalculator, AggregationCalculator>();
 builder.Services.AddScoped<IPersistedAggregationService, PersistedAggregationService>();
+builder.Services.AddScoped<IWeeklyHistorySnapshotService, WeeklyHistorySnapshotService>();
 builder.Services.AddHttpClient();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
@@ -32,12 +34,16 @@ builder.Services.AddOpenTelemetry()
     .ConfigureResource(r => r.AddService("simpleprep-api"))
     .UseAzureMonitor();
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+var dataSourceBuilder = new NpgsqlDataSourceBuilder(builder.Configuration.GetConnectionString("Default"));
+dataSourceBuilder.EnableDynamicJson();
+
+builder.Services.AddSingleton(dataSourceBuilder.Build());
+
+builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
-    var dataSourceBuilder = new NpgsqlDataSourceBuilder(builder.Configuration.GetConnectionString("Default"));
-    dataSourceBuilder.EnableDynamicJson();
-    var dataSource = dataSourceBuilder.Build();
+    var dataSource = sp.GetRequiredService<NpgsqlDataSource>();
     options.UseNpgsql(dataSource);
+
     options.UseSeeding((context, _) =>
     {
         var stores = new[]

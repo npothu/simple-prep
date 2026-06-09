@@ -1,22 +1,86 @@
 // History view + Settings modal
 
-const { useState: useState_H } = React;
+const { useState: useState_H, useEffect: useEffect_H } = React;
 
 function HistoryView() {
   const [open, setOpen] = useState_H({ "2026-05-11": true });
+  const [weeks, setWeeks] = useState_H([]);
+  const [loading, setLoading] = useState_H(true);
+  const [error, setError] = useState_H(null);
+  const [previewOrder, setPreviewOrder] = useState_H(null);
+
+  useEffect_H(() => {
+    let cancelled = false;
+
+    async function loadHistory() {
+      setLoading(true);
+      setError(null);
+      try {
+        const historyWeeks = await window.api.getHistoryWeeks();
+        if (cancelled) return;
+
+        setWeeks(historyWeeks);
+        if (historyWeeks[0]) {
+          setOpen(o => ({ ...o, [historyWeeks[0].weekStart]: true }));
+        }
+      } catch (err) {
+        if (cancelled) return;
+        console.error(err);
+        setError("Could not load history from the API.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div>
       <div className="page-header">
         <div className="page-header__row">
           <h1 className="h-display">History</h1>
           <span className="text-tertiary mono" style={{ fontSize: 12 }}>
-            {window.HISTORY.length} past weeks
+            {weeks.length} past weeks
           </span>
         </div>
       </div>
 
+      {loading && (
+        <div style={{ padding: 24, color: "var(--text-tertiary)" }}>
+          Loading history…
+        </div>
+      )}
+
+      {error && (
+        <div style={{
+          padding: 16,
+          border: "1px solid var(--border)",
+          borderRadius: 8,
+          color: "var(--text-secondary)"
+        }}>
+          {error}
+        </div>
+      )}
+
+      {!loading && !error && weeks.length === 0 && (
+        <div style={{
+          padding: 48,
+          textAlign: "center",
+          border: "1px dashed var(--border)",
+          borderRadius: 14,
+          color: "var(--text-tertiary)"
+        }}>
+          Completed orders will appear here.
+        </div>
+      )}
+
       <div className="history-stack">
-        {window.HISTORY.map(w => {
+        {weeks.map(w => {
           const isOpen = !!open[w.weekStart];
           const confirmed = w.orders.filter(o => o.status === "confirmed").length;
           const pending = w.orders.filter(o => o.status === "pending").length;
@@ -51,27 +115,37 @@ function HistoryView() {
               </div>
               {isOpen && (
                 <div className="history-week__body">
-                  <div className="history-week__col">
-                    <h4>Meals</h4>
-                    <ul>
-                      {w.meals.map((m, i) => (
-                        <li key={i}>
-                          <span className="label">{m.title}</span>
-                          <span className="meta">{m.servings} servings</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {w.lists.length > 0 && (
-                      <>
-                        <h4 style={{ marginTop: 20 }}>Lists active</h4>
+                  <div className="history-week__col history-week__planned">
+                    <section className="history-section">
+                      <h4>Meals</h4>
+                      {w.meals.length > 0 ? (
                         <ul>
-                          {w.lists.map((l, i) => <li key={i}><span className="label">{l}</span></li>)}
+                          {w.meals.map((m, i) => (
+                            <li key={i}>
+                              <span className="label">{m.title}</span>
+                              <span className="meta">{m.servings} servings</span>
+                            </li>
+                          ))}
                         </ul>
-                      </>
-                    )}
-                    {w.quickAdds.length > 0 && (
-                      <>
-                        <h4 style={{ marginTop: 20 }}>Quick adds</h4>
+                      ) : (
+                        <div className="history-section__empty">No meals planned.</div>
+                      )}
+                    </section>
+
+                    <section className="history-section">
+                      <h4>Lists</h4>
+                      {w.lists.length > 0 ? (
+                        <ul>
+                          {w.lists.map((l, i) => <li key={i}><span className="label">{l.name}</span></li>)}
+                        </ul>
+                      ) : (
+                        <div className="history-section__empty">No active lists.</div>
+                      )}
+                    </section>
+
+                    <section className="history-section">
+                      <h4>Quick Adds</h4>
+                      {w.quickAdds.length > 0 ? (
                         <ul>
                           {w.quickAdds.map((q, i) => (
                             <li key={i}>
@@ -80,8 +154,10 @@ function HistoryView() {
                             </li>
                           ))}
                         </ul>
-                      </>
-                    )}
+                      ) : (
+                        <div className="history-section__empty">No quick-add items.</div>
+                      )}
+                    </section>
                   </div>
                   <div className="history-week__col">
                     <h4>Orders</h4>
@@ -89,14 +165,25 @@ function HistoryView() {
                       {w.orders.map((o, i) => (
                         <div className="order-line" key={i}>
                           <div className="order-line__top">
-                            <span className="store-pill" style={{ "--store": `var(${o.colorVar})` }}>
-                              {o.store}
+                            <span className="order-line__store">
+                              <span className="store-pill" style={{ "--store": `var(${o.colorVar})` }}>
+                                {o.store}
+                              </span>
+                              <button
+                                className="preview-cart-btn preview-cart-btn--inline"
+                                onClick={() => setPreviewOrder({ week: w, order: o })}
+                                title="Preview order items"
+                                aria-label={`Preview ${o.store} order items`}
+                              >
+                                <Icon name="cart" size={12} />
+                              </button>
                             </span>
-                            <span className="badge badge--confirmed" style={{ fontSize: 10 }}>
-                              {o.status}
-                            </span>
-                            {typeof o.cost === "number" && (
+                            {typeof o.cost === "number" ? (
                               <span className="order-line__cost">${o.cost.toFixed(2)}</span>
+                            ) : (
+                              <span className={o.status === "pending" ? "badge badge--pending" : "badge badge--confirmed"} style={{ fontSize: 10 }}>
+                                {o.status}
+                              </span>
                             )}
                           </div>
                           <div className="order-line__meta">
@@ -112,6 +199,18 @@ function HistoryView() {
           );
         })}
       </div>
+
+      {previewOrder && (
+        <PreviewCartModal
+          title={previewOrder.order.store}
+          subtitle={`${previewOrder.week.weekLabel} · ${previewOrder.order.items} item${previewOrder.order.items === 1 ? "" : "s"}`}
+          items={previewOrder.order.orderItems.map(item => ({
+            ...item,
+            storeId: previewOrder.order.storeId
+          }))}
+          onClose={() => setPreviewOrder(null)}
+        />
+      )}
     </div>
   );
 }
