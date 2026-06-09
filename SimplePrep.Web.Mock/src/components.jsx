@@ -192,7 +192,7 @@ function SaveIndicator({ trigger }) {
 }
 
 // ---------- Inline editable ----------
-function InlineEdit({ value, onChange, className = "" }) {
+function InlineEdit({ value, onChange, className = "", readOnly = false }) {
   const [editing, setEditing] = useState(false);
   const [local, setLocal] = useState(value);
   const ref = useRef(null);
@@ -200,7 +200,13 @@ function InlineEdit({ value, onChange, className = "" }) {
   useEffect(() => { if (editing && ref.current) { ref.current.focus(); ref.current.select(); } }, [editing]);
   if (!editing) {
     return (
-      <span className={`item-row__name ${className}`} onClick={(e) => { e.stopPropagation(); setEditing(true); }}>
+      <span
+        className={`item-row__name ${className}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!readOnly) setEditing(true);
+        }}
+      >
         {value}
       </span>
     );

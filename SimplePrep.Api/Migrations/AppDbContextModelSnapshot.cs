@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using SimplePrep.Api.Data;
+using SimplePrep.Api.Domain;
 
 #nullable disable
 
@@ -181,6 +182,38 @@ namespace SimplePrep.Api.Migrations
                     b.HasIndex("SourceAggregatedItemId");
 
                     b.ToTable("order_items", (string)null);
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyHistorySnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<WeeklyHistorySnapshotData>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WeeklyPlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("WeekStartDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WeeklyPlanId")
+                        .IsUnique();
+
+                    b.HasIndex("WeekStartDate");
+
+                    b.ToTable("weekly_history_snapshots", (string)null);
                 });
 
             modelBuilder.Entity("SimplePrep.Api.Domain.Recipe", b =>
@@ -522,6 +555,17 @@ namespace SimplePrep.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyHistorySnapshot", b =>
+                {
+                    b.HasOne("SimplePrep.Api.Domain.WeeklyPlan", "WeeklyPlan")
+                        .WithMany()
+                        .HasForeignKey("WeeklyPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("WeeklyPlan");
                 });
 
             modelBuilder.Entity("SimplePrep.Api.Domain.RecipeIngredient", b =>

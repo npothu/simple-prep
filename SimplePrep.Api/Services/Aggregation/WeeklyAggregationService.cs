@@ -61,7 +61,7 @@ public class WeeklyAggregationService : IWeeklyAggregationService
                     ingredient.ProductLine,
                     meal.DefaultStoreId,
                     meal.DefaultStore.Name,
-                    meal.Recipe.Title));
+                    AggregationSourceTags.Meal(meal.Id, meal.Recipe.Title)));
             }
         }
 
@@ -76,7 +76,7 @@ public class WeeklyAggregationService : IWeeklyAggregationService
                     item.ProductLine,
                     defaultListStore?.StoreId,
                     defaultListStore?.StoreName ?? UnassignedStoreName,
-                    activeList.ShoppingList.Name));
+                    AggregationSourceTags.List(activeList.Id, activeList.ShoppingList.Name)));
             }
         }
 
@@ -89,7 +89,7 @@ public class WeeklyAggregationService : IWeeklyAggregationService
                 quickAdd.ProductLine,
                 quickAdd.StoreId,
                 quickAdd.Store.Name,
-                "Quick Add"));
+                AggregationSourceTags.QuickAdd(quickAdd.Id, quickAdd.Name)));
         }
 
         return calculator.Aggregate(new AggregationInput(lines));

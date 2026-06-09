@@ -1,0 +1,15 @@
+@SimplePrep.Api_HostAddress = http://localhost:5072
+@weekStartDate = 2030-02-03
+
+###
+# History: list completed-week snapshots.
+# A snapshot is created or refreshed when an order is marked Completed.
+
+GET {{SimplePrep.Api_HostAddress}}/api/history/weeks
+Accept: application/json
+
+###
+# History: get one completed-week snapshot by week start date
+
+GET {{SimplePrep.Api_HostAddress}}/api/history/weeks/{{weekStartDate}}
+Accept: application/json

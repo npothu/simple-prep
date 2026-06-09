@@ -14,6 +14,7 @@ public class AppDbContext: DbContext
     public DbSet<AggregatedItem> AggregatedItems {get; set;}
     public DbSet<Order> Orders {get; set;}
     public DbSet<OrderItem> OrderItems {get; set;}
+    public DbSet<WeeklyHistorySnapshot> WeeklyHistorySnapshots {get; set;}
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) {}
 
     protected override void OnModelCreating(ModelBuilder mb) => mb.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

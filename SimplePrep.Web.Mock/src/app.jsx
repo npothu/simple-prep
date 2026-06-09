@@ -60,6 +60,23 @@ function applyDensity(d) {
     d === "compact" ? "24px 32px" : d === "spacious" ? "56px 64px" : "40px 48px");
 }
 
+function parseDateOnly(value) {
+  return new Date(`${value}T00:00:00`);
+}
+
+function formatDateOnly(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function addDays(date, days) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
 function App() {
   // route is "week" | "recipes" | "recipes/r-stirfry" | "lists" | "lists/l-snacks" | "history"
   const [route, setRoute] = useState_A("week");
@@ -76,6 +93,7 @@ function App() {
   const [planLoaded, setPlanLoaded] = useState_A(false);
   const [creatingRecipe, setCreatingRecipe] = useState_A(false);
   const [creatingList, setCreatingList] = useState_A(false);
+  const [changingWeek, setChangingWeek] = useState_A(false);
   const [loadError, setLoadError] = useState_A(null);
 
   // Apply tweaks
@@ -500,6 +518,25 @@ function App() {
     }));
   }
 
+  async function changeWeek(direction) {
+    if (changingWeek) return;
+    setChangingWeek(true);
+
+    try {
+      const currentWeekStart = parseDateOnly(plan.weekStartDate);
+      const nextWeekStart = addDays(currentWeekStart, direction * 7);
+      const nextPlan = await window.api.getWeekByDate(formatDateOnly(nextWeekStart), recipes);
+
+      setPlan(nextPlan);
+      setWeekOffset(o => o + direction);
+    } catch (err) {
+      console.error(err);
+      setLoadError("Could not load the requested weekly plan from the API.");
+    } finally {
+      setChangingWeek(false);
+    }
+  }
+
 
 
   // ---- Route rendering ----
@@ -510,7 +547,8 @@ function App() {
         plan={plan} setPlan={setPlan}
         recipes={recipes} lists={lists}
         weekOffset={weekOffset}
-        onChangeWeek={(d) => setWeekOffset(o => Math.max(-1, Math.min(1, o + d)))}
+        changingWeek={changingWeek}
+        onChangeWeek={changeWeek}
         onOpenRecipe={openRecipe}
         onOpenList={openList}
         onAddMeal={addRecipeToWeek}

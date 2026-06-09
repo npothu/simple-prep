@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using SimplePrep.Api.Data;
 using SimplePrep.Api.Domain;
 using SimplePrep.Api.Dtos;
+using SimplePrep.Api.Services.History;
+using SimplePrep.Api.Services.Orders;
 
 namespace SimplePrep.Api.Controllers;
 
@@ -13,13 +15,19 @@ public class OrdersController : ControllerBase
     private const string UnassignedStoreName = "Unassigned";
     private readonly IConfiguration configuration;
     private readonly AppDbContext db;
+    private readonly IWeeklyHistorySnapshotService weeklyHistorySnapshotService;
     private readonly IHttpClientFactory httpClientFactory;
 
-    public OrdersController(AppDbContext _db, IConfiguration _configuration, IHttpClientFactory _httpClientFactory)
+    public OrdersController(
+        AppDbContext _db,
+        IConfiguration _configuration,
+        IHttpClientFactory _httpClientFactory,
+        IWeeklyHistorySnapshotService _weeklyHistorySnapshotService)
     {
         db = _db;
         configuration = _configuration;
         httpClientFactory = _httpClientFactory;
+        weeklyHistorySnapshotService = _weeklyHistorySnapshotService;
     }
 
     [HttpGet("api/stores")]
@@ -81,12 +89,6 @@ public class OrdersController : ControllerBase
                 return BadRequest("StoreId does not refer to an existing store.");
         }
 
-        var existingOrderExists = await db.Orders
-            .AnyAsync(o => o.WeeklyPlanId == weekId && o.StoreId == request.StoreId);
-
-        if (existingOrderExists)
-            return Conflict("An order already exists for this week and store group.");
-
         var sourceItems = await db.AggregatedItems
             .AsNoTracking()
             .Where(i => i.WeeklyPlanId == weekId && i.StoreId == request.StoreId && i.IsChecked)
@@ -95,30 +97,93 @@ public class OrdersController : ControllerBase
             .ThenBy(i => i.Unit)
             .ToListAsync();
 
-        if (sourceItems.Count == 0)
+        // All open orders for this store. Reopening a completed order while a draft
+        // already exists can leave more than one — enforce a single open order here.
+        var openOrders = await db.Orders
+            .Where(o =>
+                o.WeeklyPlanId == weekId &&
+                o.StoreId == request.StoreId &&
+                o.Status != OrderStatus.Completed &&
+                o.Status != OrderStatus.Cancelled)
+            .OrderBy(o => o.CreatedAt)
+            .ToListAsync();
+
+        var completedOrderItems = await db.OrderItems
+            .AsNoTracking()
+            .Where(i =>
+                i.Order.WeeklyPlanId == weekId &&
+                i.Order.StoreId == request.StoreId &&
+                i.Order.Status == OrderStatus.Completed)
+            .ToListAsync();
+
+        var orderItems = OrderItemPlanningService.GetRemainingItems(sourceItems, completedOrderItems);
+
+        // Duplicate drafts (e.g. from reopening) get consolidated away. Submitted
+        // orders are in flight, so they are never deleted or rebuilt here.
+        var draftOrders = openOrders.Where(o => o.Status == OrderStatus.Draft).ToList();
+
+        if (orderItems.Count == 0)
+        {
+            // A draft should never be empty. If nothing remains, delete every draft
+            // for this store so no empty/duplicate husk lingers.
+            if (draftOrders.Count > 0)
+            {
+                var emptyIds = draftOrders.Select(o => o.Id).ToList();
+                await db.OrderItems
+                    .Where(i => emptyIds.Contains(i.OrderId))
+                    .ExecuteDeleteAsync();
+
+                db.Orders.RemoveRange(draftOrders);
+                await db.SaveChangesAsync();
+
+                await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
+            }
+
             return Conflict("No checked aggregated items exist for this week and store group.");
+        }
 
         var now = DateTime.UtcNow;
+        var keep = openOrders.FirstOrDefault();
+        if (keep is not null)
+        {
+            // Keep the earliest open order, drop any duplicate drafts, and rebuild
+            // the survivor's items from the current plan.
+            var duplicates = draftOrders.Where(o => o.Id != keep.Id).ToList();
+            var clearIds = new List<Guid> { keep.Id };
+            clearIds.AddRange(duplicates.Select(o => o.Id));
+
+            await db.OrderItems
+                .Where(i => clearIds.Contains(i.OrderId))
+                .ExecuteDeleteAsync();
+
+            if (duplicates.Count > 0)
+                db.Orders.RemoveRange(duplicates);
+
+            db.OrderItems.AddRange(BuildOrderItems(keep.Id, orderItems));
+            keep.UpdatedAt = now;
+
+            await db.SaveChangesAsync();
+
+            if (duplicates.Count > 0)
+                await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
+
+            var refreshedOrder = await LoadOrderDetailsQuery()
+                .AsNoTracking()
+                .FirstAsync(o => o.Id == keep.Id);
+
+            return Ok(MapOrder(refreshedOrder));
+        }
+
+        var orderId = Guid.NewGuid();
         var order = new Order
         {
-            Id = Guid.NewGuid(),
+            Id = orderId,
             WeeklyPlanId = weekId,
             StoreId = request.StoreId,
             Status = OrderStatus.Draft,
             CreatedAt = now,
             UpdatedAt = now,
-            Items = sourceItems.Select((item, index) => new OrderItem
-            {
-                Id = Guid.NewGuid(),
-                SourceAggregatedItemId = item.Id,
-                Name = item.Name,
-                Quantity = item.Quantity,
-                Unit = item.Unit,
-                ProductLine = item.ProductLine,
-                ProductNameOverride = item.ProductNameOverride,
-                SourceTags = item.SourceTags,
-                SortOrder = index
-            }).ToList()
+            Items = BuildOrderItems(orderId, orderItems)
         };
 
         db.Orders.Add(order);
@@ -146,6 +211,11 @@ public class OrdersController : ControllerBase
 
         await db.SaveChangesAsync();
 
+        if (status == OrderStatus.Completed)
+            await weeklyHistorySnapshotService.UpsertSnapshotAsync(order.WeeklyPlanId);
+        else
+            await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(order.WeeklyPlanId);
+
         var updatedOrder = await LoadOrderDetailsQuery()
             .AsNoTracking()
             .FirstAsync(o => o.Id == id);
@@ -167,6 +237,8 @@ public class OrdersController : ControllerBase
         order.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
+
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(order.WeeklyPlanId);
 
         var updatedOrder = await LoadOrderDetailsQuery()
             .AsNoTracking()
@@ -219,6 +291,9 @@ public class OrdersController : ControllerBase
 
         if (order.Store is null)
             return BadRequest("Cart handoff requires an assigned store.");
+
+        if (order.Items.Count == 0)
+            return BadRequest("Cart handoff requires at least one item.");
 
         if (order.Store.Platform == Platform.AmazonStandard)
             return BadRequest("Amazon Standard cart handoff is deferred because it requires ASINs.");
@@ -332,5 +407,22 @@ public class OrdersController : ControllerBase
             order.CreatedAt,
             order.UpdatedAt,
             items);
+    }
+
+    private static List<OrderItem> BuildOrderItems(Guid orderId, List<PendingOrderItem> orderItems)
+    {
+        return orderItems.Select((item, index) => new OrderItem
+        {
+            Id = Guid.NewGuid(),
+            OrderId = orderId,
+            SourceAggregatedItemId = item.Source.Id,
+            Name = item.Source.Name,
+            Quantity = item.RemainingQuantity,
+            Unit = item.Source.Unit,
+            ProductLine = item.Source.ProductLine,
+            ProductNameOverride = item.Source.ProductNameOverride,
+            SourceTags = item.Source.SourceTags,
+            SortOrder = index
+        }).ToList();
     }
 }

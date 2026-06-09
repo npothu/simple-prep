@@ -236,11 +236,11 @@ function EditableQty({ qty, originalQty, unit, onChange }) {
 }
 
 // ---------- Item row (in store card) ----------
-function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragStart, onDragEnd, isDragging }) {
+function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragStart, onDragEnd, isDragging, readOnly = false }) {
   return (
     <div
       className={`item-row ${item.checked ? "" : "item-row--checked"} ${isDragging ? "item-row--dragging" : ""}`}
-      draggable
+      draggable={!readOnly}
       onDragStart={(e) => onDragStart(e, item)}
       onDragEnd={onDragEnd}>
       
@@ -248,10 +248,11 @@ function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragSt
         type="checkbox"
         className="checkbox item-row__check"
         checked={!!item.checked}
+        disabled={readOnly}
         onChange={(e) => {e.stopPropagation();onToggle();}} />
       
       <div className="item-row__main">
-        <InlineEdit value={item.displayName} onChange={onRename} />
+        <InlineEdit value={item.displayName} onChange={onRename} readOnly={readOnly} />
         {item.brand &&
         <span className="text-tertiary" style={{ fontSize: 11, marginLeft: 4 }}>
             · {item.brand}
@@ -263,13 +264,19 @@ function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragSt
           )}
         </div>
       </div>
-      <EditableQty
-        qty={item.qty}
-        originalQty={item.originalQty}
-        unit={item.unit}
-        onChange={onChangeQty}
-      />
-      <UnitSelect value={item.unit} onChange={onChangeUnit} className="select item-row__unit-select" />
+      {readOnly ? (
+        <span className="item-row__qty">{window.fmtQty(item.qty)} {item.unit}</span>
+      ) : (
+        <>
+          <EditableQty
+            qty={item.qty}
+            originalQty={item.originalQty}
+            unit={item.unit}
+            onChange={onChangeQty}
+          />
+          <UnitSelect value={item.unit} onChange={onChangeUnit} className="select item-row__unit-select" />
+        </>
+      )}
     </div>);
 
 }
@@ -340,9 +347,9 @@ function MasonryGrid({ keys, children, columns = 2, gap = 16 }) {
 
 // ---------- Store card ----------
 function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, onRenameItem, onChangeItemQty, onChangeItemUnit,
-  onSend, onConfirm, onReset, onSetCost, onDragStartItem, onDragEndItem,
+  onSend, onCompleteWithoutHandoff, onConfirm, onReset, onSetCost, onDragStartItem, onDragEndItem,
   onDropOnStore, draggingId, dropTarget, setDropTarget,
-  collapsed, onToggleCollapse, isBusy }) {
+  collapsed, onToggleCollapse, isBusy, readOnlyItems = false }) {
   const store = window.findStore(storeId);
   const totalUnchecked = items.filter((i) => i.checked).length;
 
@@ -398,15 +405,27 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
           onChangeQty={(n) => onChangeItemQty(it, n)}
           onChangeUnit={(unit) => onChangeItemUnit(it, unit)}
           onDragStart={(e, item) => onDragStartItem(e, item)}
-          onDragEnd={onDragEndItem} />
+          onDragEnd={onDragEndItem}
+          readOnly={readOnlyItems} />
 
         )}
       </div>
       <div className="store-card__footer">
         {status === "draft" &&
-        <button className="btn btn--store" onClick={onSend} disabled={isBusy}>
-            {isBusy ? "Opening…" : <>Send to {store.short} <Icon name="external" size={12} /></>}
+        <div className="store-card__send-row">
+          <button className="btn btn--store" onClick={onSend} disabled={isBusy || items.length === 0}>
+              {isBusy ? "Opening…" : <>Send to {store.short} <Icon name="external" size={12} /></>}
+            </button>
+          <button
+            className="btn btn--secondary store-card__log-btn"
+            onClick={onCompleteWithoutHandoff}
+            disabled={isBusy || items.length === 0}
+            title="Mark as already ordered"
+            aria-label={`Mark ${store.name} order as already placed`}
+          >
+            <Icon name="check" size={13} />
           </button>
+        </div>
         }
         {status === "pending" &&
         <>
@@ -489,7 +508,7 @@ function UnassignedCard({ items, onAssignItem }) {
 // THE VIEW
 // ============================================================
 function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList, onChangeWeek, weekOffset,
-  onAddMeal, onUpdateMeal, onRemoveMeal, onAddList, onRemoveList, onAddQuickAdd, onRemoveQuickAdd }) {
+  changingWeek, onAddMeal, onUpdateMeal, onRemoveMeal, onAddList, onRemoveList, onAddQuickAdd, onRemoveQuickAdd }) {
   const [showMealPicker, setShowMealPicker] = useState_TW(false);
   const [showListPicker, setShowListPicker] = useState_TW(false);
   const [draggingId, setDraggingId] = useState_TW(null);
@@ -513,9 +532,72 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
     quickAdds: plan.quickAdds.map(q => [q.id, q.qty, q.unit, q.name, q.storeId])
   });
 
-  async function reloadOrders() {
+  async function loadWeekOrders() {
     const allOrders = await window.api.getOrders();
-    setOrders(allOrders.filter(o => o.weeklyPlanId === plan.id));
+    const weekOrders = allOrders.filter(o => o.weeklyPlanId === plan.id);
+    const detailedOrders = await Promise.all(
+      weekOrders.map(async (order) => {
+        try {
+          const detail = await window.api.getOrder(order.id);
+          return { ...order, items: detail.items };
+        } catch (err) {
+          console.error(err);
+          return order;
+        }
+      })
+    );
+
+    return detailedOrders;
+  }
+
+  async function reloadOrders() {
+    setOrders(await loadWeekOrders());
+  }
+
+  function isOpenOrder(order) {
+    return !["Completed", "Cancelled"].includes(order.status);
+  }
+
+  async function ensureStoreCartsAfterAggregation(nextAggregation, weekOrders) {
+    const checkedStoreIds = Object.keys(nextAggregation.byStore)
+      .filter(storeId => (nextAggregation.byStore[storeId] || []).some(item => item.checked));
+
+    // Also reconcile stores that already have a draft order, so a draft stays in
+    // sync with aggregation — and gets deleted by the backend if it goes empty.
+    const draftStoreIds = weekOrders
+      .filter(o => o.status === "Draft")
+      .map(o => o.storeId || null);
+
+    const storeIds = [...new Set([...checkedStoreIds, ...draftStoreIds])];
+
+    let changedAny = false;
+
+    for (const storeId of storeIds) {
+      const storeOrders = weekOrders.filter(o => (o.storeId || null) === (storeId || null));
+      const hasCompleted = storeOrders.some(o => o.status === "Completed");
+      const hasDraft = storeOrders.some(o => o.status === "Draft");
+      const hasChecked = (nextAggregation.byStore[storeId] || []).some(item => item.checked);
+
+      // Spin up / refresh a draft when a completed order has new checked items,
+      // or keep an existing draft in sync (rebuilt, or deleted if now empty).
+      // Leave submitted/pending carts alone — they are already in flight.
+      if (!hasDraft && !(hasCompleted && hasChecked)) continue;
+
+      try {
+        await window.api.createOrder(plan.id, storeId);
+        changedAny = true;
+      } catch (err) {
+        if (err.status !== 409) throw err;
+        // 409 = nothing remaining; the backend deleted any empty draft.
+        if (hasDraft) changedAny = true;
+      }
+    }
+
+    if (changedAny) {
+      return await loadWeekOrders();
+    }
+
+    return weekOrders;
   }
 
   async function reloadAggregation(sync = false) {
@@ -535,11 +617,14 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
       setAggregationError(null);
       try {
         const nextAggregation = await window.api.syncAggregated(plan.id);
-        const allOrders = await window.api.getOrders();
+        const weekOrders = await loadWeekOrders();
+        if (cancelled) return;
+
+        const nextOrders = await ensureStoreCartsAfterAggregation(nextAggregation, weekOrders);
         if (cancelled) return;
 
         setAggregation(nextAggregation);
-        setOrders(allOrders.filter(o => o.weeklyPlanId === plan.id));
+        setOrders(nextOrders);
       } catch (err) {
         if (cancelled) return;
         console.error(err);
@@ -575,6 +660,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
       await onRemoveMeal(mealId);
     } catch (err) {
       console.error(err);
+      alert(err.body || err.message || "Reopen the confirmed order before deleting this meal.");
     }
   }
   async function addMeal(recipe) {
@@ -589,6 +675,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
       await onRemoveList(listId);
     } catch (err) {
       console.error(err);
+      alert(err.body || err.message || "Reopen the confirmed order before deleting this list.");
     }
   }
   async function addList(list) {
@@ -720,28 +807,60 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
     } catch (err) {
       if (opened) opened.close();
       console.error(err);
-      setAggregationError(err.body || "Could not create the cart handoff.");
+      setAggregationError(
+        err.status === 409
+          ? "There's nothing checked to send for this store."
+          : err.body || "Could not create the cart handoff."
+      );
     } finally {
       setBusyStoreId(null);
     }
   }
 
-  async function confirmStore(storeId) {
-    const order = orders.find(o => (o.storeId || null) === (storeId || null));
-    if (!order) return;
-    await window.api.updateOrderStatus(order.id, "Completed");
+  async function completeStoreWithoutHandoff(storeId) {
+    if (busyStoreId) return;
+    setBusyStoreId(storeId);
+    setAggregationError(null);
+
+    try {
+      await reloadAggregation(true);
+      const order = await window.api.createOrder(plan.id, storeId);
+      await window.api.updateOrderStatus(order.id, "Completed");
+      await reloadOrders();
+    } catch (err) {
+      console.error(err);
+      setAggregationError(
+        err.status === 409
+          ? "There's nothing checked to mark as ordered for this store."
+          : err.body || "Could not mark the order as completed."
+      );
+    } finally {
+      setBusyStoreId(null);
+    }
+  }
+
+  async function confirmStore(orderId) {
+    if (!orderId) return;
+    await window.api.updateOrderStatus(orderId, "Completed");
     await reloadOrders();
   }
-  async function resetStore(storeId) {
-    const order = orders.find(o => (o.storeId || null) === (storeId || null));
-    if (!order) return;
-    await window.api.updateOrderStatus(order.id, "Draft");
+  async function resetStore(orderId, storeId) {
+    if (!orderId) return;
+    await window.api.updateOrderStatus(orderId, "Draft");
+    // Reopening can leave two open drafts for a store (the reopened one plus an
+    // existing draft). Re-create consolidates them into a single draft.
+    if (storeId !== undefined) {
+      try {
+        await window.api.createOrder(plan.id, storeId);
+      } catch (err) {
+        if (err.status !== 409) throw err;
+      }
+    }
     await reloadOrders();
   }
-  async function setStoreCost(storeId, cost) {
-    const order = orders.find(o => (o.storeId || null) === (storeId || null));
-    if (!order) return;
-    await window.api.updateOrderCost(order.id, cost);
+  async function setStoreCost(orderId, cost) {
+    if (!orderId) return;
+    await window.api.updateOrderCost(orderId, cost);
     await reloadOrders();
   }
 
@@ -751,6 +870,22 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
     if (Number.isNaN(dt.getTime())) return "";
     return dt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) +
       ", " + dt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  }
+
+  function formatWeekRange(weekStartDate) {
+    const start = new Date(`${weekStartDate}T00:00:00`);
+    if (Number.isNaN(start.getTime())) return weekStartDate;
+
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+
+    const sameMonth = start.getMonth() === end.getMonth();
+    const startText = start.toLocaleDateString("en-US", sameMonth ? { month: "short", day: "numeric" } : { month: "short", day: "numeric" });
+    const endText = sameMonth
+      ? String(end.getDate())
+      : end.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+    return `${startText} - ${endText}`;
   }
 
   // Render
@@ -763,15 +898,17 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
     .filter((sid) => (aggregation.byStore[sid] || []).length > 0)
     .sort((a, b) => (storeSortOrder.get(a) ?? 999) - (storeSortOrder.get(b) ?? 999));
   const totalItems = orderedStoreIds.reduce((sum, sid) => sum + aggregation.byStore[sid].length, 0);
+  const aggregationItemsById = new Map([
+    ...Object.values(aggregation.byStore).flat(),
+    ...aggregation.unassigned
+  ].map(item => [item.id, item]));
 
-  // Week label
-  const weekLabels = [
-  { label: "May 11 – 17", subtitle: "Past week" },
-  { label: "May 18 – 24", subtitle: null },
-  { label: "May 25 – 31", subtitle: "Upcoming" }];
-
-  const weekIdx = Math.max(0, Math.min(2, 1 + weekOffset));
-  const currentLabel = weekLabels[weekIdx];
+  const currentLabel = formatWeekRange(plan.weekStartDate);
+  const relativeWeekLabel =
+    weekOffset === -1 ? "Previous week" :
+    weekOffset === 0 ? "This week" :
+    weekOffset === 1 ? "Next week" :
+    "";
 
   // Week cost summary: sum costs across confirmed orders + count orders with cost / total confirmed
   const completedOrders = orders.filter((o) => o.uiStatus === "confirmed");
@@ -780,31 +917,54 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
   const showWeekCost = withCost.length > 0;
 
   // Reused by single-card and masonry layouts
-  function renderStoreCard(sid) {
-    const items = aggregation.byStore[sid];
-    const order = orders.find(o => (o.storeId || null) === (sid || null));
-    const ss = order
-      ? { status: order.uiStatus, confirmedAt: formatTimestamp(order.updatedAt), cost: order.totalCost }
-      : { status: "draft" };
+  function mapOrderItemForStoreCard(order, orderItem, storeId) {
+    const sourceItem = aggregationItemsById.get(orderItem.sourceAggregatedItemId);
+    const sourceTags = orderItem.sourceTags || [];
+
+    return {
+      ...(sourceItem || {}),
+      id: orderItem.sourceAggregatedItemId,
+      key: orderItem.sourceAggregatedItemId,
+      originalKey: `${order.id}:${orderItem.id}`,
+      name: orderItem.name,
+      displayName: orderItem.displayName || orderItem.name,
+      brand: orderItem.brand || "",
+      unit: orderItem.unit,
+      qty: orderItem.qty,
+      originalQty: null,
+      storeId,
+      storeName: order.storeName,
+      productNameOverride: orderItem.displayName && orderItem.displayName !== orderItem.name ? orderItem.displayName : "",
+      checked: true,
+      sources: orderItem.sources || sourceTags.map(tag => ({
+        kind: tag.toLowerCase().includes("quick") ? "quick" : tag.toLowerCase().includes("list") ? "list" : "recipe",
+        label: tag
+      }))
+    };
+  }
+
+  function buildStoreCard({ cardKey, sid, items, status, confirmedAt, cost, readOnlyItems, onConfirm, onReset, onSetCost }) {
     return (
       <StoreCard
-        key={sid}
+        key={cardKey}
         storeId={sid}
         items={items}
-        status={ss.status}
-        confirmedAt={ss.confirmedAt}
-        cost={ss.cost}
-        collapsed={!!collapsedStores[sid]}
-        onToggleCollapse={() => setCollapsedStores((c) => ({ ...c, [sid]: !c[sid] }))}
+        status={status}
+        confirmedAt={confirmedAt}
+        cost={cost}
+        collapsed={!!collapsedStores[cardKey]}
+        onToggleCollapse={() => setCollapsedStores((c) => ({ ...c, [cardKey]: !c[cardKey] }))}
         onToggleItem={toggleItem}
         onRenameItem={renameItem}
         onChangeItemQty={changeItemQty}
         onChangeItemUnit={changeItemUnit}
         onSend={() => sendStore(sid)}
-        onConfirm={() => confirmStore(sid)}
-        onReset={() => resetStore(sid)}
-        onSetCost={(c) => setStoreCost(sid, c)}
+        onCompleteWithoutHandoff={() => completeStoreWithoutHandoff(sid)}
+        onConfirm={onConfirm}
+        onReset={onReset}
+        onSetCost={onSetCost}
         isBusy={busyStoreId === sid}
+        readOnlyItems={readOnlyItems}
         onDragStartItem={onDragStartItem}
         onDragEndItem={onDragEndItem}
         onDropOnStore={onDropOnStore}
@@ -812,6 +972,56 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
         dropTarget={dropTarget}
         setDropTarget={setDropTarget}
       />
+    );
+  }
+
+  function renderStoreCard(sid) {
+    const storeOrders = orders
+      .filter(o => (o.storeId || null) === (sid || null))
+      .slice()
+      .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+
+    // Confirmed (completed) orders render as their own frozen cards on top;
+    // open (draft/pending) orders render below. We do not merge multiple open
+    // orders — each gets its own card.
+    const confirmedOrders = storeOrders.filter(o => o.uiStatus === "confirmed");
+    const openOrders = storeOrders.filter(isOpenOrder);
+
+    const cards = [...confirmedOrders, ...openOrders].map((order) =>
+      buildStoreCard({
+        cardKey: order.id,
+        sid,
+        items: order.items?.map(item => mapOrderItemForStoreCard(order, item, sid)) || [],
+        status: order.uiStatus,
+        confirmedAt: formatTimestamp(order.updatedAt),
+        cost: order.totalCost,
+        readOnlyItems: order.uiStatus === "confirmed",
+        onConfirm: () => confirmStore(order.id),
+        onReset: () => resetStore(order.id, sid),
+        onSetCost: (c) => setStoreCost(order.id, c)
+      })
+    );
+
+    // No orders yet for this store — show the checked aggregation as a fresh draft.
+    if (cards.length === 0) {
+      cards.push(buildStoreCard({
+        cardKey: sid,
+        sid,
+        items: aggregation.byStore[sid] || [],
+        status: "draft",
+        confirmedAt: undefined,
+        cost: undefined,
+        readOnlyItems: false,
+        onConfirm: () => {},
+        onReset: () => {},
+        onSetCost: () => {}
+      }));
+    }
+
+    return (
+      <div key={sid} className="store-card-stack" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {cards}
+      </div>
     );
   }
 
@@ -823,16 +1033,12 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
           <SaveIndicator trigger={JSON.stringify({ m: plan.meals.length, q: plan.quickAdds.length, orders: orders.length, items: totalItems })} />
         </div>
         <div className="week-nav">
-          <button onClick={() => onChangeWeek(-1)} aria-label="Previous week"><Icon name="chevron-left" /></button>
+          <button onClick={() => onChangeWeek(-1)} aria-label="Previous week" disabled={changingWeek}><Icon name="chevron-left" /></button>
           <span className="week-nav__label">
-            {currentLabel.label}
-            {currentLabel.subtitle &&
-            <span className="text-tertiary" style={{ marginLeft: 8, fontWeight: 400, fontSize: 12 }}>
-                · {currentLabel.subtitle}
-              </span>
-            }
+            <span className="week-nav__date">{currentLabel}</span>
+            {relativeWeekLabel && <span className="week-nav__relative">{relativeWeekLabel}</span>}
           </span>
-          <button onClick={() => onChangeWeek(1)} aria-label="Next week"><Icon name="chevron-right" /></button>
+          <button onClick={() => onChangeWeek(1)} aria-label="Next week" disabled={changingWeek}><Icon name="chevron-right" /></button>
           <span className="text-tertiary mono" style={{ marginLeft: 16, fontSize: 12 }}>
             {plan.meals.length} meals · {totalItems} items · {orderedStoreIds.length} stores
           </span>
@@ -937,7 +1143,10 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
                     <button
                   className="btn--icon btn"
                   style={{ width: 22, height: 22 }}
-                  onClick={() => onRemoveQuickAdd(q.id).catch(console.error)}>
+                  onClick={() => onRemoveQuickAdd(q.id).catch(err => {
+                    console.error(err);
+                    alert(err.body || err.message || "Reopen the confirmed order before deleting this quick add.");
+                  })}>
                   
                       <Icon name="x" size={12} />
                     </button>

@@ -125,6 +125,11 @@ public class WeeksController : ControllerBase
         if (meal is null)
             return NotFound();
 
+        if (await HasCompletedOrderItemForSourceAsync(
+            weekId,
+            AggregationSourceTags.MealPrefix(meal.Id)))
+            return Conflict("This meal has items in a confirmed order. Reopen that order before deleting the meal.");
+
         db.WeeklyPlanMeals.Remove(meal);
         plan.UpdatedAt = DateTime.UtcNow;
 
@@ -177,6 +182,11 @@ public class WeeksController : ControllerBase
         if (planList is null)
             return NotFound();
 
+        if (await HasCompletedOrderItemForSourceAsync(
+            weekId,
+            AggregationSourceTags.ListPrefix(planList.Id)))
+            return Conflict("This list has items in a confirmed order. Reopen that order before deleting the list.");
+
         db.WeeklyPlanLists.Remove(planList);
         plan.UpdatedAt = DateTime.UtcNow;
 
@@ -228,6 +238,11 @@ public class WeeksController : ControllerBase
         var quickAdd = plan.QuickAdds.FirstOrDefault(q => q.Id == quickAddId);
         if (quickAdd is null)
             return NotFound();
+
+        if (await HasCompletedOrderItemForSourceAsync(
+            weekId,
+            AggregationSourceTags.QuickAddPrefix(quickAdd.Id)))
+            return Conflict("This quick add has items in a confirmed order. Reopen that order before deleting the quick add.");
 
         db.WeeklyPlanQuickAdds.Remove(quickAdd);
         plan.UpdatedAt = DateTime.UtcNow;
@@ -403,5 +418,21 @@ public class WeeksController : ControllerBase
     private static int DaysSince(DayOfWeek current, DayOfWeek start)
     {
         return ((int)current - (int)start + 7) % 7;
+    }
+
+    private async Task<bool> HasCompletedOrderItemForSourceAsync(
+        Guid weekId,
+        string sourceTagPrefix)
+    {
+        var completedOrderItemTags = await db.OrderItems
+            .AsNoTracking()
+            .Where(i =>
+                i.Order.WeeklyPlanId == weekId &&
+                i.Order.Status == OrderStatus.Completed)
+            .Select(i => i.SourceTags)
+            .ToListAsync();
+
+        return completedOrderItemTags.Any(tags =>
+            tags.Any(tag => tag.StartsWith(sourceTagPrefix, StringComparison.OrdinalIgnoreCase)));
     }
 }
