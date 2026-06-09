@@ -75,12 +75,23 @@ public class OrdersController : ControllerBase
         return Ok(MapOrder(order));
     }
 
+    // Places an order (a receipt) for a store from the currently-derived cart.
+    // There are no draft rows: the order is created directly as Submitted or
+    // Completed, capturing a frozen copy of the remaining items at that moment.
     [HttpPost("api/weeks/{weekId:guid}/orders")]
     public async Task<ActionResult<OrderResponse>> CreateForWeek(Guid weekId, [FromBody] CreateOrderRequest request)
     {
         var weekExists = await db.WeeklyPlans.AnyAsync(w => w.Id == weekId);
         if (!weekExists)
             return NotFound();
+
+        var status = OrderStatus.Completed;
+        if (!string.IsNullOrWhiteSpace(request.Status) &&
+            !Enum.TryParse(request.Status, ignoreCase: true, out status))
+            return BadRequest("Status must be Submitted or Completed.");
+
+        if (status is OrderStatus.Draft or OrderStatus.Cancelled)
+            return BadRequest("Orders can only be placed as Submitted or Completed.");
 
         if (request.StoreId is Guid storeId)
         {
@@ -89,105 +100,30 @@ public class OrdersController : ControllerBase
                 return BadRequest("StoreId does not refer to an existing store.");
         }
 
-        var sourceItems = await db.AggregatedItems
-            .AsNoTracking()
-            .Where(i => i.WeeklyPlanId == weekId && i.StoreId == request.StoreId && i.IsChecked)
-            .OrderBy(i => i.Name)
-            .ThenBy(i => i.ProductLine)
-            .ThenBy(i => i.Unit)
-            .ToListAsync();
-
-        // All open orders for this store. Reopening a completed order while a draft
-        // already exists can leave more than one — enforce a single open order here.
-        var openOrders = await db.Orders
-            .Where(o =>
-                o.WeeklyPlanId == weekId &&
-                o.StoreId == request.StoreId &&
-                o.Status != OrderStatus.Completed &&
-                o.Status != OrderStatus.Cancelled)
-            .OrderBy(o => o.CreatedAt)
-            .ToListAsync();
-
-        var completedOrderItems = await db.OrderItems
-            .AsNoTracking()
-            .Where(i =>
-                i.Order.WeeklyPlanId == weekId &&
-                i.Order.StoreId == request.StoreId &&
-                i.Order.Status == OrderStatus.Completed)
-            .ToListAsync();
-
-        var orderItems = OrderItemPlanningService.GetRemainingItems(sourceItems, completedOrderItems);
-
-        // Duplicate drafts (e.g. from reopening) get consolidated away. Submitted
-        // orders are in flight, so they are never deleted or rebuilt here.
-        var draftOrders = openOrders.Where(o => o.Status == OrderStatus.Draft).ToList();
-
-        if (orderItems.Count == 0)
-        {
-            // A draft should never be empty. If nothing remains, delete every draft
-            // for this store so no empty/duplicate husk lingers.
-            if (draftOrders.Count > 0)
-            {
-                var emptyIds = draftOrders.Select(o => o.Id).ToList();
-                await db.OrderItems
-                    .Where(i => emptyIds.Contains(i.OrderId))
-                    .ExecuteDeleteAsync();
-
-                db.Orders.RemoveRange(draftOrders);
-                await db.SaveChangesAsync();
-
-                await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
-            }
-
-            return Conflict("No checked aggregated items exist for this week and store group.");
-        }
+        var remaining = await GetRemainingItemsForStoreAsync(weekId, request.StoreId);
+        if (remaining.Count == 0)
+            return Conflict("No checked items remain to order for this store.");
 
         var now = DateTime.UtcNow;
-        var keep = openOrders.FirstOrDefault();
-        if (keep is not null)
-        {
-            // Keep the earliest open order, drop any duplicate drafts, and rebuild
-            // the survivor's items from the current plan.
-            var duplicates = draftOrders.Where(o => o.Id != keep.Id).ToList();
-            var clearIds = new List<Guid> { keep.Id };
-            clearIds.AddRange(duplicates.Select(o => o.Id));
-
-            await db.OrderItems
-                .Where(i => clearIds.Contains(i.OrderId))
-                .ExecuteDeleteAsync();
-
-            if (duplicates.Count > 0)
-                db.Orders.RemoveRange(duplicates);
-
-            db.OrderItems.AddRange(BuildOrderItems(keep.Id, orderItems));
-            keep.UpdatedAt = now;
-
-            await db.SaveChangesAsync();
-
-            if (duplicates.Count > 0)
-                await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
-
-            var refreshedOrder = await LoadOrderDetailsQuery()
-                .AsNoTracking()
-                .FirstAsync(o => o.Id == keep.Id);
-
-            return Ok(MapOrder(refreshedOrder));
-        }
-
         var orderId = Guid.NewGuid();
         var order = new Order
         {
             Id = orderId,
             WeeklyPlanId = weekId,
             StoreId = request.StoreId,
-            Status = OrderStatus.Draft,
+            Status = status,
             CreatedAt = now,
             UpdatedAt = now,
-            Items = BuildOrderItems(orderId, orderItems)
+            Items = BuildOrderItems(orderId, remaining)
         };
 
         db.Orders.Add(order);
         await db.SaveChangesAsync();
+
+        if (status == OrderStatus.Completed)
+            await weeklyHistorySnapshotService.UpsertSnapshotAsync(weekId);
+        else
+            await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
 
         var createdOrder = await LoadOrderDetailsQuery()
             .AsNoTracking()
@@ -196,11 +132,129 @@ public class OrdersController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = order.Id }, MapOrder(createdOrder));
     }
 
+    // The derived cart: per store, checked items minus what placed orders already cover.
+    [HttpGet("api/weeks/{weekId:guid}/cart")]
+    public async Task<ActionResult<WeeklyCartResponse>> GetCart(Guid weekId)
+    {
+        var weekExists = await db.WeeklyPlans.AnyAsync(w => w.Id == weekId);
+        if (!weekExists)
+            return NotFound();
+
+        var checkedItems = await db.AggregatedItems
+            .AsNoTracking()
+            .Where(i => i.WeeklyPlanId == weekId && i.IsChecked)
+            .ToListAsync();
+
+        var receiptItems = await db.OrderItems
+            .AsNoTracking()
+            .Include(i => i.Order)
+            .Where(i =>
+                i.Order.WeeklyPlanId == weekId &&
+                i.Order.Status != OrderStatus.Draft &&
+                i.Order.Status != OrderStatus.Cancelled)
+            .ToListAsync();
+
+        var storeIds = checkedItems
+            .Where(i => i.StoreId.HasValue)
+            .Select(i => i.StoreId!.Value)
+            .Distinct()
+            .ToList();
+
+        var storeNamesById = await db.Stores
+            .AsNoTracking()
+            .Where(s => storeIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => s.Name);
+
+        var receiptsByStore = receiptItems
+            .GroupBy(i => i.Order.StoreId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var stores = new List<CartStoreResponse>();
+        foreach (var group in checkedItems.GroupBy(i => i.StoreId))
+        {
+            var receipts = receiptsByStore.GetValueOrDefault(group.Key, new List<OrderItem>());
+            var remaining = OrderItemPlanningService.GetRemainingItems(group.ToList(), receipts);
+            if (remaining.Count == 0)
+                continue;
+
+            var storeName = group.Key.HasValue && storeNamesById.TryGetValue(group.Key.Value, out var name)
+                ? name
+                : UnassignedStoreName;
+
+            stores.Add(new CartStoreResponse(
+                group.Key,
+                storeName,
+                remaining
+                    .OrderBy(r => r.Source.Name)
+                    .ThenBy(r => r.Source.ProductLine)
+                    .Select(r => new CartItemResponse(
+                        r.Source.Id,
+                        r.Source.Name,
+                        r.RemainingQuantity,
+                        r.Source.Unit,
+                        r.Source.ProductLine,
+                        r.Source.ProductNameOverride,
+                        r.Source.SourceTags.ToList()))
+                    .ToList()));
+        }
+
+        return Ok(new WeeklyCartResponse(stores));
+    }
+
+    // Deletes an order (receipt). Reopening a placed order deletes it so its items
+    // flow back into the derived cart; also used to roll back a failed handoff.
+    [HttpDelete("api/orders/{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == id);
+        if (order is null)
+            return NotFound();
+
+        var weekId = order.WeeklyPlanId;
+
+        await db.OrderItems.Where(i => i.OrderId == id).ExecuteDeleteAsync();
+        db.Orders.Remove(order);
+        await db.SaveChangesAsync();
+
+        await weeklyHistorySnapshotService.UpsertSnapshotIfExistsAsync(weekId);
+
+        return NoContent();
+    }
+
+    // Checked items for a store minus what placed orders (Submitted/Completed)
+    // already cover. Shared by cart derivation and order placement.
+    private async Task<List<PendingOrderItem>> GetRemainingItemsForStoreAsync(Guid weekId, Guid? storeId)
+    {
+        var sourceItems = await db.AggregatedItems
+            .AsNoTracking()
+            .Where(i => i.WeeklyPlanId == weekId && i.StoreId == storeId && i.IsChecked)
+            .OrderBy(i => i.Name)
+            .ThenBy(i => i.ProductLine)
+            .ThenBy(i => i.Unit)
+            .ToListAsync();
+
+        var receiptItems = await db.OrderItems
+            .AsNoTracking()
+            .Where(i =>
+                i.Order.WeeklyPlanId == weekId &&
+                i.Order.StoreId == storeId &&
+                i.Order.Status != OrderStatus.Draft &&
+                i.Order.Status != OrderStatus.Cancelled)
+            .ToListAsync();
+
+        return OrderItemPlanningService.GetRemainingItems(sourceItems, receiptItems);
+    }
+
     [HttpPatch("api/orders/{id:guid}/status")]
     public async Task<ActionResult<OrderResponse>> UpdateStatus(Guid id, [FromBody] UpdateOrderStatusRequest request)
     {
         if (!Enum.TryParse<OrderStatus>(request.Status, ignoreCase: true, out var status))
-            return BadRequest("Status must be one of: Draft, Submitted, Completed, Cancelled.");
+            return BadRequest("Status must be one of: Submitted, Completed, Cancelled.");
+
+        // Draft is no longer a persisted state — an unplaced cart is derived.
+        // To "reopen" a placed order, DELETE it so its items return to the cart.
+        if (status == OrderStatus.Draft)
+            return BadRequest("Orders cannot be set back to Draft. Delete the order to return its items to the cart.");
 
         var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == id);
         if (order is null)
