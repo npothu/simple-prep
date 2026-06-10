@@ -1,8 +1,9 @@
 namespace SimplePrep.Api.Domain;
 
-public class WeeklyPlan
+public class WeeklyPlan : IUserOwned
 {
     public Guid Id { get; set; }
+    public Guid UserId { get; set; }
     public DateOnly WeekStartDate { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

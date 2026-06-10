@@ -1,8 +1,9 @@
 namespace SimplePrep.Api.Domain;
 
-public class Recipe
+public class Recipe : IUserOwned
 {
     public Guid Id { get; set; }
+    public Guid UserId { get; set; }
     public required string Title { get; set; }
     public int Servings { get; set; }
     public DateTime CreatedAt { get; set; }

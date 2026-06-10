@@ -9,6 +9,8 @@ public class RecipeConfiguration : IEntityTypeConfiguration<Recipe>
     {
         b.ToTable("recipes");
         b.HasKey(r => r.Id);
+        b.Property(r => r.UserId).IsRequired();
+        b.HasIndex(r => r.UserId);
         b.Property(r => r.Title).HasMaxLength(200).IsRequired();
         b.Property(r => r.Servings).IsRequired();
         b.Property(r => r.CreatedAt).IsRequired();

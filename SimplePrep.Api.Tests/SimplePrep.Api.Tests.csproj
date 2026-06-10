@@ -20,4 +20,8 @@
     </PackageReference>
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\SimplePrep.Api\SimplePrep.Api.csproj" />
+  </ItemGroup>
+
 </Project>

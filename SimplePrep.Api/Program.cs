@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SimplePrep.Api.Data;
 using SimplePrep.Api.Domain;
+using SimplePrep.Api.Services;
 using SimplePrep.Api.Services.Aggregation;
 using SimplePrep.Api.Services.History;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
@@ -16,6 +17,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     {
         options.Authority = $"https://panoprep.ciamlogin.com/{tenantId}/v2.0";
         options.Audience = clientId;
+        options.MapInboundClaims = false;
     });
 // Add services to the container.
 const string FrontendDevCors = "FrontendDevCors";
@@ -30,6 +32,8 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod();
     });
 });
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddControllers();
 builder.Services.AddAuthorization(options =>
 {

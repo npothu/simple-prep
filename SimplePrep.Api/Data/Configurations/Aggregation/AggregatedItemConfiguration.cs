@@ -9,6 +9,8 @@ public class AggregatedItemConfiguration : IEntityTypeConfiguration<AggregatedIt
     {
         b.ToTable("aggregated_items");
         b.HasKey(i => i.Id);
+        b.Property(i => i.UserId).IsRequired();
+        b.HasIndex(i => i.UserId);
         b.Property(i => i.Name).HasMaxLength(200).IsRequired();
         b.Property(i => i.NormalizedName).HasMaxLength(200).IsRequired();
         b.Property(i => i.Quantity).HasPrecision(9, 3).IsRequired();

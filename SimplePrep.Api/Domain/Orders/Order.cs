@@ -1,8 +1,9 @@
 namespace SimplePrep.Api.Domain;
 
-public class Order
+public class Order : IUserOwned
 {
     public Guid Id { get; set; }
+    public Guid UserId { get; set; }
     public Guid WeeklyPlanId { get; set; }
     public Guid? StoreId { get; set; }
     public OrderStatus Status { get; set; } = OrderStatus.Draft;

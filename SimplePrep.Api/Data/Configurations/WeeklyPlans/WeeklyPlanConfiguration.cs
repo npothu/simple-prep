@@ -9,10 +9,13 @@ public class WeeklyPlanConfiguration : IEntityTypeConfiguration<WeeklyPlan>
     {
         b.ToTable("weekly_plans");
         b.HasKey(w => w.Id);
+        b.Property(w => w.UserId).IsRequired();
         b.Property(w => w.WeekStartDate).HasColumnType("date").IsRequired();
         b.Property(w => w.CreatedAt).IsRequired();
         b.Property(w => w.UpdatedAt).IsRequired();
-        b.HasIndex(w => w.WeekStartDate).IsUnique();
+        // A week is unique per user, not globally — two users can both plan
+        // the same calendar week.
+        b.HasIndex(w => new { w.UserId, w.WeekStartDate }).IsUnique();
 
         b.HasMany(w => w.Meals)
             .WithOne(m => m.WeeklyPlan)

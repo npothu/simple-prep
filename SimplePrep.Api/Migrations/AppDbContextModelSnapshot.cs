@@ -80,6 +80,9 @@ namespace SimplePrep.Api.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("WeeklyPlanId")
                         .HasColumnType("uuid");
 
@@ -88,6 +91,8 @@ namespace SimplePrep.Api.Migrations
                     b.HasIndex("StoreId");
 
                     b.HasIndex("SuggestedStoreId");
+
+                    b.HasIndex("UserId");
 
                     b.HasIndex("WeeklyPlanId");
 
@@ -120,12 +125,17 @@ namespace SimplePrep.Api.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("WeeklyPlanId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
                     b.HasIndex("StoreId");
+
+                    b.HasIndex("UserId");
 
                     b.HasIndex("WeeklyPlanId");
 
@@ -184,38 +194,6 @@ namespace SimplePrep.Api.Migrations
                     b.ToTable("order_items", (string)null);
                 });
 
-            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyHistorySnapshot", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<WeeklyHistorySnapshotData>("Data")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("WeeklyPlanId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateOnly>("WeekStartDate")
-                        .HasColumnType("date");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("WeeklyPlanId")
-                        .IsUnique();
-
-                    b.HasIndex("WeekStartDate");
-
-                    b.ToTable("weekly_history_snapshots", (string)null);
-                });
-
             modelBuilder.Entity("SimplePrep.Api.Domain.Recipe", b =>
                 {
                     b.Property<Guid>("Id")
@@ -240,7 +218,12 @@ namespace SimplePrep.Api.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("recipes", (string)null);
                 });
@@ -322,7 +305,12 @@ namespace SimplePrep.Api.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("shopping_lists", (string)null);
                 });
@@ -388,6 +376,43 @@ namespace SimplePrep.Api.Migrations
                     b.ToTable("stores", (string)null);
                 });
 
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyHistorySnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<WeeklyHistorySnapshotData>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("WeekStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("WeeklyPlanId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WeekStartDate");
+
+                    b.HasIndex("WeeklyPlanId")
+                        .IsUnique();
+
+                    b.ToTable("weekly_history_snapshots", (string)null);
+                });
+
             modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -400,12 +425,15 @@ namespace SimplePrep.Api.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateOnly>("WeekStartDate")
                         .HasColumnType("date");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("WeekStartDate")
+                    b.HasIndex("UserId", "WeekStartDate")
                         .IsUnique();
 
                     b.ToTable("weekly_plans", (string)null);
@@ -557,17 +585,6 @@ namespace SimplePrep.Api.Migrations
                     b.Navigation("Order");
                 });
 
-            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyHistorySnapshot", b =>
-                {
-                    b.HasOne("SimplePrep.Api.Domain.WeeklyPlan", "WeeklyPlan")
-                        .WithMany()
-                        .HasForeignKey("WeeklyPlanId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("WeeklyPlan");
-                });
-
             modelBuilder.Entity("SimplePrep.Api.Domain.RecipeIngredient", b =>
                 {
                     b.HasOne("SimplePrep.Api.Domain.Recipe", "Recipe")
@@ -599,6 +616,17 @@ namespace SimplePrep.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("ShoppingList");
+                });
+
+            modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyHistorySnapshot", b =>
+                {
+                    b.HasOne("SimplePrep.Api.Domain.WeeklyPlan", "WeeklyPlan")
+                        .WithMany()
+                        .HasForeignKey("WeeklyPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("WeeklyPlan");
                 });
 
             modelBuilder.Entity("SimplePrep.Api.Domain.WeeklyPlanList", b =>

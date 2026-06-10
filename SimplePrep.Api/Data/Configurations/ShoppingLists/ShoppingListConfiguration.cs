@@ -9,6 +9,8 @@ public class ShoppingListConfiguration : IEntityTypeConfiguration<ShoppingList>
     {
         b.ToTable("shopping_lists");
         b.HasKey(l => l.Id);
+        b.Property(l => l.UserId).IsRequired();
+        b.HasIndex(l => l.UserId);
         b.Property(l => l.Name).HasMaxLength(200).IsRequired();
         b.Property(l => l.CreatedAt).IsRequired();
         b.Property(l => l.UpdatedAt).IsRequired();

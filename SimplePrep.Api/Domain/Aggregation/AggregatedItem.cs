@@ -1,8 +1,9 @@
 namespace SimplePrep.Api.Domain;
 
-public class AggregatedItem
+public class AggregatedItem : IUserOwned
 {
     public Guid Id { get; set; }
+    public Guid UserId { get; set; }
     public Guid WeeklyPlanId { get; set; }
     public Guid? StoreId { get; set; }
     public Guid? SuggestedStoreId { get; set; }

@@ -11,6 +11,8 @@ public class WeeklyHistorySnapshotConfiguration : IEntityTypeConfiguration<Weekl
         b.ToTable("weekly_history_snapshots");
         b.HasKey(s => s.Id);
 
+        b.Property(s => s.UserId).IsRequired();
+        b.HasIndex(s => s.UserId);
         b.Property(s => s.WeekStartDate).IsRequired();
         b.Property(s => s.CreatedAt).IsRequired();
         b.Property(s => s.UpdatedAt).IsRequired();

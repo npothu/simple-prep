@@ -9,6 +9,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
     {
         b.ToTable("orders");
         b.HasKey(o => o.Id);
+        b.Property(o => o.UserId).IsRequired();
+        b.HasIndex(o => o.UserId);
         b.Property(o => o.Status).HasConversion<string>().HasMaxLength(30).IsRequired();
         b.Property(o => o.TotalCost).HasPrecision(10, 2);
         b.Property(o => o.CreatedAt).IsRequired();
