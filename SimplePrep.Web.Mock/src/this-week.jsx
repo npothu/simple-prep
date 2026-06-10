@@ -236,13 +236,25 @@ function EditableQty({ qty, originalQty, unit, onChange }) {
 }
 
 // ---------- Item row (in store card) ----------
-function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragStart, onDragEnd, isDragging, readOnly = false }) {
+function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragStart, onPointerDragStart, onDragEnd, isDragging, readOnly = false }) {
+  const canDrag = !readOnly;
+
   return (
     <div
       className={`item-row ${item.checked ? "" : "item-row--checked"} ${isDragging ? "item-row--dragging" : ""}`}
-      draggable={!readOnly}
-      onDragStart={(e) => onDragStart(e, item)}
+      draggable={canDrag}
+      onDragStart={(e) => canDrag && onDragStart(e, item)}
       onDragEnd={onDragEnd}>
+      <span
+        className="item-row__drag-handle"
+        draggable={canDrag}
+        onDragStart={(e) => canDrag && onDragStart(e, item)}
+        onPointerDown={(e) => canDrag && onPointerDragStart(e, item)}
+        title={canDrag ? "Drag to another store" : undefined}
+        aria-hidden="true"
+      >
+        <Icon name="grip" size={13} />
+      </span>
       
       <input
         type="checkbox"
@@ -369,6 +381,7 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
   return (
     <div
       className={`store-card store-card--${status} ${collapsed ? "store-card--collapsed" : ""} ${dropTarget === storeId ? "store-card--drop-target" : ""}`}
+      data-store-id={storeId || ""}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
@@ -405,6 +418,7 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
           onChangeQty={(n) => onChangeItemQty(it, n)}
           onChangeUnit={(unit) => onChangeItemUnit(it, unit)}
           onDragStart={(e, item) => onDragStartItem(e, item)}
+          onPointerDragStart={(e, item) => onPointerStartItem(e, item)}
           onDragEnd={onDragEndItem}
           readOnly={readOnlyItems} />
 
@@ -435,6 +449,15 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
             <div className="store-card__footer-row">
               <button className="btn btn--ghost btn--sm" onClick={onSend} disabled={isBusy}>Resend</button>
               <span className="timestamp">Order opened in new tab</span>
+              <button
+                className="btn btn--ghost btn--sm store-card__undo-btn"
+                onClick={onReset}
+                disabled={isBusy}
+                title="Undo pending order"
+                aria-label={`Undo pending ${store.name} order`}
+              >
+                <Icon name="undo" size={13} /> Undo
+              </button>
             </div>
           </>
         }
@@ -695,7 +718,10 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
   async function patchAggregatedItem(item, changes) {
     try {
       await window.api.updateAggregatedItem(plan.id, item, changes);
-      await reloadAggregation(false);
+      const nextAggregation = await reloadAggregation(false);
+      const weekOrders = await loadWeekOrders();
+      const nextOrders = await ensureStoreCartsAfterAggregation(nextAggregation, weekOrders);
+      setOrders(nextOrders);
     } catch (err) {
       console.error(err);
       setAggregationError("Could not save the grocery row edit.");
@@ -751,6 +777,51 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
     setDropTarget(null);
     window.__draggingItem = null;
   }
+
+  function storeIdFromPoint(x, y) {
+    const card = document.elementFromPoint(x, y)?.closest(".store-card");
+    if (!card) return undefined;
+    return card.dataset.storeId || null;
+  }
+
+  function onPointerStartItem(e, item) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    window.__draggingItem = item;
+    setDraggingId(item.originalKey);
+
+    function move(pointerEvent) {
+      const nextStoreId = storeIdFromPoint(pointerEvent.clientX, pointerEvent.clientY);
+      setDropTarget(nextStoreId === undefined ? null : nextStoreId);
+    }
+
+    function up(pointerEvent) {
+      const nextStoreId = storeIdFromPoint(pointerEvent.clientX, pointerEvent.clientY);
+      if (nextStoreId !== undefined) {
+        onDropOnStore(nextStoreId);
+      }
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cancel);
+      setDraggingId(null);
+      setDropTarget(null);
+      window.__draggingItem = null;
+    }
+
+    function cancel() {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cancel);
+      setDraggingId(null);
+      setDropTarget(null);
+      window.__draggingItem = null;
+    }
+
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cancel);
+  }
+
   function onDropOnStore(storeId) {
     const item = window.__draggingItem;
     if (!item || item.storeId === storeId) return;

@@ -1002,6 +1002,11 @@ a {
   font-family: var(--font-mono);
 }
 
+.store-card__undo-btn {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
 .store-card__send-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 34px;
@@ -1018,9 +1023,9 @@ a {
 /* Item row */
 .item-row {
   display: grid;
-  grid-template-columns: 22px 1fr auto;
+  grid-template-columns: 14px 22px 1fr auto;
   align-items: start;
-  gap: 10px;
+  gap: 8px;
   padding: 9px 16px;
   cursor: grab;
   position: relative;
@@ -1040,6 +1045,28 @@ a {
 
 .item-row--dragging {
   opacity: 0.35;
+}
+
+.item-row__drag-handle {
+  color: var(--text-quaternary);
+  cursor: grab;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  margin-top: 1px;
+  opacity: 0.65;
+  transition: var(--transition);
+}
+
+.item-row:hover .item-row__drag-handle {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+
+.store-card--confirmed .item-row__drag-handle {
+  cursor: default;
+  opacity: 0.25;
 }
 
 .item-row--checked .item-row__name,

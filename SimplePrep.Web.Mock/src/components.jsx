@@ -69,6 +69,12 @@ function Icon({ name, size = 14 }) {
           <path d="M3 8.5l3 3 7-7" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
       );
+    case "undo":
+      return (
+        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
+          <path d="M5 5H2v3M2.6 5.4A5.5 5.5 0 1 1 3.8 12" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      );
     case "external":
       return (
         <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
