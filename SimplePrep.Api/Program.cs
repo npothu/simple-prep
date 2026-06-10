@@ -6,9 +6,17 @@ using SimplePrep.Api.Services.Aggregation;
 using SimplePrep.Api.Services.History;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using OpenTelemetry.Resources;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 var builder = WebApplication.CreateBuilder(args);
-
+var tenantId = builder.Configuration["AzureAd:TenantId"]!;
+var clientId = builder.Configuration["AzureAd:ClientId"]!;
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = $"https://panoprep.ciamlogin.com/{tenantId}/v2.0";
+        options.Audience = clientId;
+    });
 // Add services to the container.
 const string FrontendDevCors = "FrontendDevCors";
 
@@ -23,6 +31,12 @@ builder.Services.AddCors(options =>
     });
 });
 builder.Services.AddControllers();
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
 builder.Services.AddScoped<IWeeklyAggregationService, WeeklyAggregationService>();
 builder.Services.AddScoped<IAggregationCalculator, AggregationCalculator>();
 builder.Services.AddScoped<IPersistedAggregationService, PersistedAggregationService>();
@@ -102,6 +116,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseCors(FrontendDevCors);
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
