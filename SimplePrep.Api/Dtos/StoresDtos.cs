@@ -1,7 +1,8 @@
+using SimplePrep.Api.Domain;
+
 namespace SimplePrep.Api.Dtos;
 
 public record StoreResponse(
     Guid Id,
-    String Name,
-    Platform Platform
-);
+    string Name,
+    Platform Platform);
