@@ -1,5 +1,20 @@
 window.API_BASE_URL = "http://localhost:5072";
 
+// Every request carries the user's access token; the API rejects anything without one.
+async function authHeaders(extra = {}) {
+    return { ...extra, Authorization: `Bearer ${await window.auth.getAccessToken()}` };
+}
+
+// err.status lets callers tell a 401 (session problem — re-login) apart from
+// other failures; err.unauthorized is the convenience flag for that check.
+function apiError(method, path, status, body) {
+    const err = new Error(body || `${method} ${path} failed: ${status}`);
+    err.status = status;
+    err.body = body;
+    err.unauthorized = status === 401;
+    return err;
+}
+
 function mapRecipeSummary(dto) {
     return {
         id: dto.id,
@@ -426,10 +441,10 @@ function getDefaultStoreId() {
 window.api = {
     async get(path) {
         const res = await fetch(`${window.API_BASE_URL}${path}`, {
-            headers: { Accept: "application/json" },
+            headers: await authHeaders({ Accept: "application/json" }),
         });
         if (!res.ok) {
-            throw new Error(`GET ${path} failed: ${res.status}`);
+            throw apiError("GET", path, res.status, await res.text());
         }
 
         return res.json();
@@ -438,19 +453,15 @@ window.api = {
     async post(path, body) {
         const res = await fetch(`${window.API_BASE_URL}${path}`, {
             method: "POST",
-            headers: {
+            headers: await authHeaders({
                 "Accept": "application/json",
                 "Content-Type": "application/json"
-            },
+            }),
             body: JSON.stringify(body)
         });
 
         if (!res.ok) {
-            const message = await res.text();
-            const err = new Error(`POST ${path} failed: ${res.status}`);
-            err.status = res.status;
-            err.body = message;
-            throw err;
+            throw apiError("POST", path, res.status, await res.text());
         }
 
         return res.json();
@@ -459,15 +470,15 @@ window.api = {
     async put(path, body) {
         const res = await fetch(`${window.API_BASE_URL}${path}`, {
             method: "PUT",
-            headers: {
+            headers: await authHeaders({
                 "Accept": "application/json",
                 "Content-Type": "application/json"
-            },
+            }),
             body: JSON.stringify(body)
         });
 
         if (!res.ok) {
-            throw new Error(`PUT ${path} failed: ${res.status}`);
+            throw apiError("PUT", path, res.status, await res.text());
         }
 
         return res.json();
@@ -476,34 +487,26 @@ window.api = {
     async delete(path) {
         const res = await fetch(`${window.API_BASE_URL}${path}`, {
             method: "DELETE",
-            headers: { Accept: "application/json" }
+            headers: await authHeaders({ Accept: "application/json" })
         });
 
         if (!res.ok) {
-            const message = await res.text();
-            const err = new Error(message || `DELETE ${path} failed: ${res.status}`);
-            err.status = res.status;
-            err.body = message;
-            throw err;
+            throw apiError("DELETE", path, res.status, await res.text());
         }
     },
 
     async patch(path, body) {
         const res = await fetch(`${window.API_BASE_URL}${path}`, {
             method: "PATCH",
-            headers: {
+            headers: await authHeaders({
                 "Accept": "application/json",
                 "Content-Type": "application/json"
-            },
+            }),
             body: JSON.stringify(body)
         });
 
         if (!res.ok) {
-            const message = await res.text();
-            const err = new Error(`PATCH ${path} failed: ${res.status}`);
-            err.status = res.status;
-            err.body = message;
-            throw err;
+            throw apiError("PATCH", path, res.status, await res.text());
         }
 
         return res.json();

@@ -77,7 +77,7 @@ function addDays(date, days) {
   return next;
 }
 
-function App() {
+function App({ account, onSignOut }) {
   // route is "week" | "recipes" | "recipes/r-stirfry" | "lists" | "lists/l-snacks" | "history"
   const [route, setRoute] = useState_A("week");
   const [weekOffset, setWeekOffset] = useState_A(0);
@@ -620,7 +620,7 @@ function App() {
 
   return (
     <div className="app">
-      <Sidebar route={route} onRoute={go} onOpenSettings={() => setSettingsOpen(true)} />
+      <Sidebar route={route} onRoute={go} onOpenSettings={() => setSettingsOpen(true)} account={account} onSignOut={onSignOut} />
       <main className="main" style={{ padding: "var(--main-pad, 40px 48px)" }}>
         {body}
       </main>
@@ -662,6 +662,74 @@ function App() {
   );
 }
 
+function SignInScreen({ onSignIn, busy, error }) {
+  return (
+    <div style={{
+      minHeight: "100vh", display: "flex", flexDirection: "column",
+      alignItems: "center", justifyContent: "center", gap: 16
+    }}>
+      <div className="sidebar__wordmark" style={{ fontSize: 40 }}>
+        mise<em>.</em>
+      </div>
+      <p className="text-secondary" style={{ margin: 0 }}>Sign in to plan your week.</p>
+      <button className="btn btn--primary" onClick={onSignIn} disabled={busy}>
+        {busy ? "Signing in…" : "Sign in"}
+      </button>
+      {error && <p style={{ color: "var(--danger, #b3261e)", maxWidth: 360, textAlign: "center" }}>{error}</p>}
+    </div>
+  );
+}
+
+function AuthGate() {
+  // null = MSAL still initializing; afterwards holds the signed-in account or false.
+  const [account, setAccount] = useState_A(null);
+  const [authReady, setAuthReady] = useState_A(false);
+  const [signingIn, setSigningIn] = useState_A(false);
+  const [authError, setAuthError] = useState_A(null);
+
+  useEffect_A(() => {
+    window.auth.initAuth()
+      .then(() => {
+        setAccount(window.auth.getAccount());
+        setAuthReady(true);
+      })
+      .catch(err => {
+        console.error(err);
+        setAuthError("Could not initialize sign-in. Check the console for details.");
+        setAuthReady(true);
+      });
+  }, []);
+
+  async function handleSignIn() {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      setAccount(await window.auth.login());
+    } catch (err) {
+      // user_cancelled / popup closed is a normal outcome, not an error state
+      console.error(err);
+      if (err.errorCode !== "user_cancelled") {
+        setAuthError(err.message || "Sign-in failed.");
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      await window.auth.logout();
+    } catch (err) {
+      console.error(err);
+    }
+    setAccount(window.auth.getAccount());
+  }
+
+  if (!authReady) return null;
+  if (!account) return <SignInScreen onSignIn={handleSignIn} busy={signingIn} error={authError} />;
+  return <App account={account} onSignOut={handleSignOut} />;
+}
+
 // Bootstrap
 const root = ReactDOM.createRoot(document.getElementById("root"));
-root.render(<App />);
+root.render(<AuthGate />);

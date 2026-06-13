@@ -1,6 +1,6 @@
 // Sidebar nav for Mise
 
-function Sidebar({ route, onRoute, onOpenSettings }) {
+function Sidebar({ route, onRoute, onOpenSettings, account, onSignOut }) {
   const items = [
     { id: "week",    label: "This Week" },
     { id: "recipes", label: "Recipes" },
@@ -25,6 +25,14 @@ function Sidebar({ route, onRoute, onOpenSettings }) {
         ))}
       </nav>
       <div className="sidebar__footer">
+        {account && (
+          <span className="text-quaternary" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={account.username}>
+            {account.name || account.username}
+          </span>
+        )}
+        <button className="sidebar__settings-btn" onClick={onSignOut}>
+          Sign out
+        </button>
         <button className="sidebar__settings-btn" onClick={onOpenSettings}>
           <Icon name="settings" size={14} />
           Settings
