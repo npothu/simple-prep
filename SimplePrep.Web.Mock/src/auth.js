@@ -42,21 +42,38 @@ async function logout() {
     await msalInstance.logoutPopup({ account: getAccount() });
 }
 
+// The app loads stores, recipes, lists, and the weekly plan in parallel, so
+// getAccessToken fires several times at once. MSAL only allows one interactive
+// flow at a time: without coordination the concurrent callers each try to open
+// a popup, and all but the first throw interaction_in_progress / popup_window_error.
+// Sharing a single in-flight acquisition collapses the burst into one silent
+// (or, if needed, one popup) call that every caller awaits.
+let inFlightToken = null;
+
 async function getAccessToken() {
     const account = getAccount();
     if (!account) throw new Error("Not signed in.");
-    try {
-        const result = await msalInstance.acquireTokenSilent({ ...tokenRequest, account });
-        return result.accessToken;
-    } catch (err) {
-        // Only fall back to a popup when MSAL says the user must participate
-        // (expired session, revoked consent).
-        if (err instanceof msal.InteractionRequiredAuthError) {
-            const result = await msalInstance.acquireTokenPopup(tokenRequest);
+
+    if (inFlightToken) return inFlightToken;
+
+    inFlightToken = (async () => {
+        try {
+            const result = await msalInstance.acquireTokenSilent({ ...tokenRequest, account });
             return result.accessToken;
+        } catch (err) {
+            // Only fall back to a popup when MSAL says the user must participate
+            // (expired session, revoked consent).
+            if (err instanceof msal.InteractionRequiredAuthError) {
+                const result = await msalInstance.acquireTokenPopup(tokenRequest);
+                return result.accessToken;
+            }
+            throw err;
+        } finally {
+            inFlightToken = null;
         }
-        throw err;
-    }
+    })();
+
+    return inFlightToken;
 }
 
 window.auth = { initAuth, login, logout, getAccount, getAccessToken };
