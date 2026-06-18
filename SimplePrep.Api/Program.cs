@@ -8,6 +8,7 @@ using SimplePrep.Api.Services.History;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using OpenTelemetry.Resources;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using SimplePrep.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 var tenantId = builder.Configuration["AzureAd:TenantId"]!;
@@ -33,6 +34,8 @@ builder.Services.AddCors(options =>
     });
 });
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddExceptionHandler<DatabaseUnavailableExceptionHandler>();
+builder.Services.AddProblemDetails();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddControllers();
 builder.Services.AddAuthorization(options =>
@@ -110,6 +113,10 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 
 
 var app = builder.Build();
+
+// Translates database-connectivity failures into a 503. Handled exceptions stop
+// here, so genuine bugs still fall through to the developer exception page in dev.
+app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
