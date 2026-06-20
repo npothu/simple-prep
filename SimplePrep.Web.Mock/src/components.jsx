@@ -303,8 +303,41 @@ window.fmtCost = function(n) {
   return `$${Number(n).toFixed(2)}`;
 };
 
+function LoadingDots() {
+  return (
+    <span className="loading-dots" aria-hidden="true">
+      <span className="loading-dots__dot" />
+      <span className="loading-dots__dot" />
+      <span className="loading-dots__dot" />
+    </span>
+  );
+}
+
+function LoadingScreen({ message = "Loading…", variant = "splash" }) {
+  const isSplash = variant === "splash";
+  return (
+    <div
+      className={isSplash ? "loading-screen" : "loading-block"}
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className={isSplash ? "loading-screen__inner" : "loading-block__inner"}>
+        {isSplash && (
+          <div className="loading-screen__wordmark">
+            mise<em>.</em>
+          </div>
+        )}
+        <LoadingDots />
+        {message && <p className="loading-screen__message">{message}</p>}
+      </div>
+    </div>
+  );
+}
+
 // Expose
 Object.assign(window, {
   Icon, StorePill, StatusBadge, StoreSelect, UnitSelect,
   AutoTextarea, useClickOutside, SaveIndicator, InlineEdit, CurrencyInput,
+  LoadingScreen,
 });

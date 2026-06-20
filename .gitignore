@@ -486,6 +486,8 @@ specs/
 api-testing/
 local.settings.json
 test.http
+SimplePrep.Web.Mock/src/config.local.js
+
 
 # Temporary
 TRADEMARK.md

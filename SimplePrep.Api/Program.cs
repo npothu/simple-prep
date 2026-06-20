@@ -21,18 +21,27 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.MapInboundClaims = false;
     });
 // Add services to the container.
-const string FrontendDevCors = "FrontendDevCors";
+const string FrontendCors = "FrontendCors";
+
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>();
+
+if (allowedOrigins is null || allowedOrigins.Length == 0)
+{
+    throw new InvalidOperationException(
+        "Cors:AllowedOrigins must contain at least one origin.");
+}
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy(FrontendDevCors, policy =>
-    {
+    options.AddPolicy(FrontendCors, policy =>
         policy
-            .WithOrigins("http://localhost:5173")
+            .WithOrigins(allowedOrigins)
             .AllowAnyHeader()
-            .AllowAnyMethod();
-    });
+            .AllowAnyMethod());
 });
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddExceptionHandler<DatabaseUnavailableExceptionHandler>();
 builder.Services.AddProblemDetails();
@@ -125,7 +134,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseCors(FrontendDevCors);
+app.UseCors(FrontendCors);
 
 app.UseAuthentication();
 app.UseAuthorization();

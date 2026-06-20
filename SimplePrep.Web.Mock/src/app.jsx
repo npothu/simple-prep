@@ -345,7 +345,7 @@ function App({ account, onSignOut }) {
   }, [route, lists]);
 
   if (!storesLoaded || !recipesLoaded || !listsLoaded || !planLoaded) {
-    return <div className="app"><main className="main">Loading…</main></div>;
+    return <LoadingScreen message="Getting your week ready…" />;
   }
 
   if (loadError) {
@@ -576,7 +576,7 @@ function App({ account, onSignOut }) {
     const recipe = recipes.find(r => r.id === id);
     if (!recipe) body = <div>Recipe not found. <button className="btn btn--ghost" onClick={() => setRoute("recipes")}>Back</button></div>;
     else if (!recipe.detailLoaded) {
-      body = <div>Loading recipe…</div>;
+      body = <LoadingScreen variant="inline" message="Loading recipe…" />;
     }
     else {
       const inWeek = plan.meals.some(m => m.recipeId === id);
@@ -599,7 +599,7 @@ function App({ account, onSignOut }) {
     const list = lists.find(l => l.id === id);
     if (!list) body = <div>List not found. <button className="btn btn--ghost" onClick={() => setRoute("lists")}>Back</button></div>;
     else if (!list.detailLoaded) {
-      body = <div>Loading list…</div>;
+      body = <LoadingScreen variant="inline" message="Loading list…" />;
     }
     else {
       body = (

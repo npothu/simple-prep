@@ -51,9 +51,7 @@ function HistoryView() {
       </div>
 
       {loading && (
-        <div style={{ padding: 24, color: "var(--text-tertiary)" }}>
-          Loading history…
-        </div>
+        <LoadingScreen variant="inline" message="Loading history…" />
       )}
 
       {error && (

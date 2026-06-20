@@ -1,4 +1,4 @@
-window.API_BASE_URL = "http://localhost:5072";
+window.API_BASE_URL = window.APP_CONFIG?.apiBaseUrl ?? "http://localhost:5072";
 
 // Every request carries the user's access token; the API rejects anything without one.
 async function authHeaders(extra = {}) {

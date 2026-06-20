@@ -15,7 +15,10 @@ const msalInstance = new msal.PublicClientApplication({
         knownAuthorities: ["panoprep.ciamlogin.com"],
         // Must exactly match a redirect URI registered on the SPA app, and the
         // page must load the msal redirect bridge (see auth.html).
-        redirectUri: "http://localhost:5173/auth.html",
+        redirectUri: `${window.location.origin}/auth.html`,
+        // Required for logoutPopup to close after IdP session ends; must be
+        // registered as a logout URL on the SPA app registration.
+        postLogoutRedirectUri: `${window.location.origin}/auth.html`,
     },
     cache: { cacheLocation: "localStorage" },
 });
@@ -39,7 +42,16 @@ async function login() {
 }
 
 async function logout() {
-    await msalInstance.logoutPopup({ account: getAccount() });
+    const account = getAccount();
+    if (!account) return;
+
+    // End the IdP session for this account. logoutHint (from the login_hint
+    // optional claim) skips the server account-picker; requires Azure config.
+    await msalInstance.logoutPopup({
+        account,
+        postLogoutRedirectUri: `${window.location.origin}/auth.html`,
+        logoutHint: account.idTokenClaims?.login_hint,
+    });
 }
 
 // The app loads stores, recipes, lists, and the weekly plan in parallel, so

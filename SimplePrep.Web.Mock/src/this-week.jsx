@@ -1248,9 +1248,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
           )}
 
           {aggregationLoading && orderedStoreIds.length === 0 && (
-            <div style={{ padding: 24, color: "var(--text-tertiary)" }}>
-              Loading grocery rows…
-            </div>
+            <LoadingScreen variant="inline" message="Loading grocery rows…" />
           )}
 
           {aggregation.unassigned.length > 0 &&
