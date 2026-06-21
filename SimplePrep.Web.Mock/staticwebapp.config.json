@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemas.azure.com/staticwebapp.config.json",
+  "routes": [
+    { "route": "/", "rewrite": "/Mise.html" }
+  ],
+  "navigationFallback": {
+    "rewrite": "/Mise.html",
+    "exclude": [
+      "/src/*",
+      "/auth.html",
+      "/*.{js,css,json,png,jpg,jpeg,gif,svg,ico,woff,woff2,ttf,map}"
+    ]
+  }
+}

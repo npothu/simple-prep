@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "namePrefix": {
+      "value": "simpleprep-dev"
+    },
+    "pgAdminUser": {
+      "value": "simpleprep"
+    },
+    "databaseName": {
+      "value": "simpleprep"
+    },
+    "postgresVersion": {
+      "value": "16"
+    },
+    "devClientIp": {
+      "value": ""
+    },
+    "azureAdTenantId": {
+      "value": "5ad43afa-71bf-4d78-93a6-3c5240bd9324"
+    },
+    "azureAdClientId": {
+      "value": "cd2eda76-38dd-4cde-a920-1ce4eaae00fd"
+    },
+    "frontendOrigin": {
+      "value": "http://localhost:5173"
+    },
+    "cartHandoffFunctionUrl": {
+      "value": "https://REPLACE-with-your-function-host/api/carthandoff"
+    },
+    "containerImage": {
+      "value": "REPLACE-with-your-acr.azurecr.io/simpleprep-api:v1"
+    }
+  }
+}
