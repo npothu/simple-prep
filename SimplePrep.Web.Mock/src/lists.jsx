@@ -1,4 +1,8 @@
 // Lists library + editor (reuses IngredientRowEditor pattern)
+import React from "react";
+import { Icon } from "./components.jsx";
+import { IngredientRowEditor } from "./recipes.jsx";
+import { PreviewCartModal } from "./preview-cart.jsx";
 
 const { useState: useState_L } = React;
 
@@ -193,4 +197,4 @@ function ListEditor({ list, onUpdate, onSave, onDelete, onBack, plan, onToggleAc
 
 }
 
-Object.assign(window, { ListsLibrary, ListEditor });
+export { ListsLibrary, ListEditor };

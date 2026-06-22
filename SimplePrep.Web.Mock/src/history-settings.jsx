@@ -1,4 +1,7 @@
 // History view + Settings modal
+import React from "react";
+import { Icon, LoadingScreen } from "./components.jsx";
+import { PreviewCartModal } from "./preview-cart.jsx";
 
 const { useState: useState_H, useEffect: useEffect_H } = React;
 
@@ -258,4 +261,4 @@ function SettingsModal({ open, onClose, settings, setSettings }) {
   );
 }
 
-Object.assign(window, { HistoryView, SettingsModal });
+export { HistoryView, SettingsModal };

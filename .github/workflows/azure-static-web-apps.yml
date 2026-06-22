@@ -23,7 +23,8 @@ jobs:
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           action: upload
-          # The mock is plain static files (CDN React/Babel), so there is no build step.
+          # Vite app: Oryx runs `npm install` + `npm run build` in app_location,
+          # then deploys the contents of output_location (the Vite dist/ folder).
           app_location: "SimplePrep.Web.Mock"
-          skip_app_build: true
+          output_location: "dist"
           skip_api_build: true

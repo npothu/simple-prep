@@ -1,3 +1,4 @@
+import * as msal from "@azure/msal-browser";
 
 const AUTH_CONFIG = {
     // Web app (SPA) registration — who is asking.

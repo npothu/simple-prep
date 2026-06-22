@@ -1,4 +1,5 @@
 // Shared components for Mise meal planner
+import React from "react";
 
 const { useState, useRef, useEffect, useCallback, useMemo } = React;
 
@@ -335,9 +336,8 @@ function LoadingScreen({ message = "Loading…", variant = "splash" }) {
   );
 }
 
-// Expose
-Object.assign(window, {
+export {
   Icon, StorePill, StatusBadge, StoreSelect, UnitSelect,
   AutoTextarea, useClickOutside, SaveIndicator, InlineEdit, CurrencyInput,
   LoadingScreen,
-});
+};

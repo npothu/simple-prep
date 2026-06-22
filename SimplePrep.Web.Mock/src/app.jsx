@@ -1,4 +1,12 @@
 // Mise — root app, routing, persistent state, tweaks panel
+import React from "react";
+import { LoadingScreen } from "./components.jsx";
+import { Sidebar } from "./sidebar.jsx";
+import { ThisWeekView } from "./this-week.jsx";
+import { RecipesLibrary, RecipeEditor } from "./recipes.jsx";
+import { ListsLibrary, ListEditor } from "./lists.jsx";
+import { HistoryView, SettingsModal } from "./history-settings.jsx";
+import { TweaksPanel, TweakSection, TweakColor, TweakRadio, useTweaks } from "./tweaks-panel.jsx";
 
 const { useState: useState_A, useEffect: useEffect_A } = React;
 
@@ -86,7 +94,7 @@ function App({ account, onSignOut }) {
   const [lists, setLists] = useState_A(window.INITIAL_LISTS);
   const [settings, setSettings] = useState_A({ weekStart: "monday" });
   const [settingsOpen, setSettingsOpen] = useState_A(false);
-  const [tweaks, setTweak] = window.useTweaks(TWEAK_DEFAULTS);
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
   const [storesLoaded, setStoresLoaded] = useState_A(false);
   const [recipesLoaded, setRecipesLoaded] = useState_A(false);
   const [listsLoaded, setListsLoaded] = useState_A(false);
@@ -730,6 +738,4 @@ function AuthGate() {
   return <App account={account} onSignOut={handleSignOut} />;
 }
 
-// Bootstrap
-const root = ReactDOM.createRoot(document.getElementById("root"));
-root.render(<AuthGate />);
+export { AuthGate };

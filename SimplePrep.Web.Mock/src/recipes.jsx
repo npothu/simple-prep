@@ -1,4 +1,6 @@
 // Recipes library + editor
+import React from "react";
+import { Icon, AutoTextarea } from "./components.jsx";
 
 const { useState: useState_R, useMemo: useMemo_R, useRef: useRef_R } = React;
 
@@ -474,4 +476,4 @@ function TagInput({ onAdd }) {
   );
 }
 
-Object.assign(window, { RecipesLibrary, RecipeEditor, IngredientRowEditor, TagInput });
+export { RecipesLibrary, RecipeEditor, IngredientRowEditor, TagInput };

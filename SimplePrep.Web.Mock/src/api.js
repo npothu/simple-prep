@@ -1,4 +1,9 @@
-window.API_BASE_URL = window.APP_CONFIG?.apiBaseUrl ?? "http://localhost:5072";
+// Read lazily (per request) rather than at module load: config.js / the
+// optional config.local.js override may evaluate in any order under the bundler,
+// and this guarantees we always pick up the final APP_CONFIG value.
+function apiBaseUrl() {
+    return window.APP_CONFIG?.apiBaseUrl ?? "http://localhost:5072";
+}
 
 // Every request carries the user's access token; the API rejects anything without one.
 async function authHeaders(extra = {}) {
@@ -440,7 +445,7 @@ function getDefaultStoreId() {
 
 window.api = {
     async get(path) {
-        const res = await fetch(`${window.API_BASE_URL}${path}`, {
+        const res = await fetch(`${apiBaseUrl()}${path}`, {
             headers: await authHeaders({ Accept: "application/json" }),
         });
         if (!res.ok) {
@@ -451,7 +456,7 @@ window.api = {
     },
 
     async post(path, body) {
-        const res = await fetch(`${window.API_BASE_URL}${path}`, {
+        const res = await fetch(`${apiBaseUrl()}${path}`, {
             method: "POST",
             headers: await authHeaders({
                 "Accept": "application/json",
@@ -468,7 +473,7 @@ window.api = {
     },
 
     async put(path, body) {
-        const res = await fetch(`${window.API_BASE_URL}${path}`, {
+        const res = await fetch(`${apiBaseUrl()}${path}`, {
             method: "PUT",
             headers: await authHeaders({
                 "Accept": "application/json",
@@ -485,7 +490,7 @@ window.api = {
     },
 
     async delete(path) {
-        const res = await fetch(`${window.API_BASE_URL}${path}`, {
+        const res = await fetch(`${apiBaseUrl()}${path}`, {
             method: "DELETE",
             headers: await authHeaders({ Accept: "application/json" })
         });
@@ -496,7 +501,7 @@ window.api = {
     },
 
     async patch(path, body) {
-        const res = await fetch(`${window.API_BASE_URL}${path}`, {
+        const res = await fetch(`${apiBaseUrl()}${path}`, {
             method: "PATCH",
             headers: await authHeaders({
                 "Accept": "application/json",

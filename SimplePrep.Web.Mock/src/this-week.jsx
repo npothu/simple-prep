@@ -1,5 +1,11 @@
 // This Week view — the hub.
 // Renders meals/lists/quick-add column + aggregated store cards with drag-and-drop.
+import React from "react";
+import {
+  Icon, StorePill, StatusBadge, StoreSelect, UnitSelect,
+  InlineEdit, CurrencyInput, SaveIndicator, LoadingScreen, useClickOutside,
+} from "./components.jsx";
+import { PreviewCartModal } from "./preview-cart.jsx";
 
 const { useState: useState_TW, useRef: useRef_TW, useEffect: useEffect_TW, useMemo: useMemo_TW } = React;
 
@@ -1289,4 +1295,4 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
 
 }
 
-Object.assign(window, { ThisWeekView });
+export { ThisWeekView };

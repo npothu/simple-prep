@@ -1,4 +1,6 @@
 // Sidebar nav for Mise
+import React from "react";
+import { Icon } from "./components.jsx";
 
 function Sidebar({ route, onRoute, onOpenSettings, account, onSignOut }) {
   const items = [
@@ -43,4 +45,4 @@ function Sidebar({ route, onRoute, onOpenSettings, account, onSignOut }) {
   );
 }
 
-Object.assign(window, { Sidebar });
+export { Sidebar };

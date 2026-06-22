@@ -488,6 +488,9 @@ local.settings.json
 test.http
 SimplePrep.Web.Mock/src/config.local.js
 
+# Vite build output
+SimplePrep.Web.Mock/dist/
+
 
 # Temporary
 TRADEMARK.md

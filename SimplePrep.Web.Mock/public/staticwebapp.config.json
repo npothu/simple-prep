@@ -3,7 +3,7 @@
   "navigationFallback": {
     "rewrite": "/index.html",
     "exclude": [
-      "/src/*",
+      "/assets/*",
       "/auth.html",
       "/*.{js,css,json,png,jpg,jpeg,gif,svg,ico,woff,woff2,ttf,map}"
     ]

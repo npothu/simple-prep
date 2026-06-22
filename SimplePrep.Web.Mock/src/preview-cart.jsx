@@ -2,6 +2,9 @@
 // and shows them grouped by store, with a "Open {store} cart" button per store
 // that mirrors the "Send to {store}" functionality on the main store cards.
 
+import React from "react";
+import { Icon, StorePill } from "./components.jsx";
+
 const { useState: useState_PC } = React;
 
 function PreviewCartModal({ title, subtitle, items, onClose }) {
@@ -152,4 +155,4 @@ window.buildQuickItems = function(quickAdds) {
   }));
 };
 
-Object.assign(window, { PreviewCartModal });
+export { PreviewCartModal };
