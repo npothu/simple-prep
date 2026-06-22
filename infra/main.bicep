@@ -1,41 +1,43 @@
 // ---------------------------------------------------------------------------
-// simple-prep - full deployment (Infrastructure as Code)
+// simple-prep - full deployment (Infrastructure as Code), modular.
 //
-// Provisions the complete backend platform:
-//   - Log Analytics + Application Insights (telemetry)
-//   - Key Vault (RBAC) + app secrets
-//   - Azure Container Registry
-//   - PostgreSQL Flexible Server (+ db, firewall, pgvector allow-list)
-//   - Container Apps Environment + the SimplePrep.Api Container App
-//   - Cart-handoff Azure Function (Flex Consumption) + its storage
-//   - User-assigned identity for the API (ACR pull + KV secrets) and role
-//     assignments for both the API and the Function.
+// Orchestrates every Azure resource the project uses, via modules/:
+//   - observability   : Log Analytics + Application Insights
+//   - key-vault        : Key Vault + app secrets (Postgres conn, cart-handoff
+//                        key, optional Instacart provider secrets)
+//   - registry         : Azure Container Registry
+//   - postgres         : PostgreSQL Flexible Server (+ db, firewall, pgvector)
+//   - identity         : user-assigned identity for the API
+//   - container-app    : Container Apps env + SimplePrep.Api app (+ RBAC, CORS)
+//   - function-app     : cart-handoff Function (Flex Consumption) (+ RBAC)
+//   - static-web-app   : Static Web App that hosts SimplePrep.Web.Mock
 //
 // Design notes:
-//   - The live dev environment was built by hand using a system-assigned
-//     identity for the API and ACR admin credentials for image pull. This
-//     template encodes the *canonical* shape using a user-assigned identity
-//     (no admin creds, no chicken-and-egg on role propagation). Deploy it into
-//     a FRESH resource group to avoid colliding with the hand-built resources.
-//   - Secrets are never hard-coded. Postgres admin password and the cart-handoff
-//     function key are passed as secure parameters at deploy time and written
-//     into Key Vault by ARM (control-plane), so the deployer only needs
-//     Contributor - not Key Vault data-plane access.
-//   - The Instacart proxy secrets the Function references must be added to Key
-//     Vault out-of-band (they are provider secrets, not created here).
+//   - The live dev environment was built by hand (system-assigned API identity,
+//     ACR admin creds). This template encodes the *canonical* shape using a
+//     user-assigned identity (no admin creds, no role-propagation race). Deploy
+//     it into a FRESH resource group to avoid colliding with hand-built names.
+//   - Secrets are never hard-coded; they arrive as @secure() params and are
+//     written into Key Vault by ARM (control-plane), so the deployer needs only
+//     Contributor, not Key Vault data-plane access.
+//   - SWA custom domains are opt-in (they block on DNS validation), and EF
+//     migrations are applied separately after Postgres exists.
 // ---------------------------------------------------------------------------
 
 targetScope = 'resourceGroup'
 
 // ----------------------------- Parameters ----------------------------------
 
-@description('Azure region for all resources.')
+@description('Azure region for most resources.')
 param location string = resourceGroup().location
 
 @description('Prefix used to name resources, e.g. "simpleprep-dev".')
 @minLength(3)
 @maxLength(17)
 param namePrefix string = 'simpleprep-dev'
+
+@description('Region for PostgreSQL (region-restricted on some subscriptions).')
+param postgresLocation string = location
 
 @description('PostgreSQL administrator login.')
 param pgAdminUser string = 'simpleprep'
@@ -51,7 +53,7 @@ param databaseName string = 'simpleprep'
 @allowed([ '14', '15', '16', '17', '18' ])
 param postgresVersion string = '16'
 
-@description('Optional dev machine IP to allow through the Postgres firewall (for EF migrations). Leave empty to skip.')
+@description('Optional dev machine IP to allow through the Postgres firewall (for EF migrations). Empty to skip.')
 param devClientIp string = ''
 
 @description('Entra (CIAM) tenant id the API validates tokens against.')
@@ -60,8 +62,11 @@ param azureAdTenantId string
 @description('Server app registration client id (token audience).')
 param azureAdClientId string
 
-@description('Allowed browser origin for CORS and cart-handoff linkbacks, e.g. https://app.example.com')
-param frontendOrigin string = 'http://localhost:5173'
+@description('Allowed browser origins for CORS, e.g. [ "https://panoprep.com", "https://www.panoprep.com" ].')
+param allowedOrigins array = [ 'http://localhost:5173' ]
+
+@description('Base URL used to build cart-handoff linkbacks.')
+param linkbackBaseUrl string = 'http://localhost:5173'
 
 @description('Full URL of the cart-handoff Function endpoint (without the ?code= key).')
 param cartHandoffFunctionUrl string
@@ -69,6 +74,14 @@ param cartHandoffFunctionUrl string
 @description('Cart-handoff Function host key (sent via x-functions-key). Stored in Key Vault.')
 @secure()
 param cartHandoffFunctionKey string
+
+@description('Optional Instacart proxy shared secret (stored in Key Vault).')
+@secure()
+param instacartProxySecret string = ''
+
+@description('Optional Instacart proxy URL (stored in Key Vault).')
+@secure()
+param instacartProxyUrl string = ''
 
 @description('Fully-qualified API container image, e.g. <acr>.azurecr.io/simpleprep-api:v1')
 param containerImage string
@@ -78,6 +91,16 @@ param functionRuntimeName string = 'dotnet-isolated'
 
 @description('Function runtime version.')
 param functionRuntimeVersion string = '8.0'
+
+@description('Static Web App name.')
+param staticWebAppName string = '${namePrefix}-web'
+
+@description('Static Web App region (Free SKU is region-restricted).')
+@allowed([ 'eastus2', 'centralus', 'westus2', 'westeurope', 'eastasia' ])
+param staticWebAppLocation string = 'eastus2'
+
+@description('Custom domains to attach to the Static Web App. Empty by default (attaching blocks on DNS validation).')
+param staticWebAppCustomDomains array = []
 
 // ----------------------------- Variables -----------------------------------
 
@@ -93,357 +116,118 @@ var funcName = '${namePrefix}-funcapp'
 var funcPlanName = '${namePrefix}-funcplan'
 var funcStgName = toLower(replace('${namePrefix}funcstg', '-', ''))
 
-// Built-in role definition ids
-var roleKeyVaultSecretsUser = '4633458b-17de-408a-b874-0445c86b69e6'
-var roleAcrPull = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
-var roleStorageBlobDataOwner = 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
-
+// Connection string built from Postgres params (server FQDN is deterministic).
 var pgFqdn = '${pgName}.postgres.database.azure.com'
 var pgConnectionString = 'Host=${pgFqdn};Database=${databaseName};Username=${pgAdminUser};Password=${pgAdminPassword};SSL Mode=Require'
 
-// ------------------------- Observability -----------------------------------
+// ------------------------------ Modules ------------------------------------
 
-resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: lawName
-  location: location
-  properties: {
-    sku: { name: 'PerGB2018' }
-    retentionInDays: 30
+module observability 'modules/observability.bicep' = {
+  name: 'observability'
+  params: {
+    location: location
+    logAnalyticsName: lawName
+    appInsightsName: appiName
   }
 }
 
-resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
-  name: appiName
-  location: location
-  kind: 'web'
-  properties: {
-    Application_Type: 'web'
-    WorkspaceResourceId: law.id
-  }
-}
-
-// ----------------------------- Key Vault -----------------------------------
-
-resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: kvName
-  location: location
-  properties: {
+module keyVault 'modules/key-vault.bicep' = {
+  name: 'key-vault'
+  params: {
+    location: location
+    keyVaultName: kvName
     tenantId: subscription().tenantId
-    sku: { family: 'A', name: 'standard' }
-    enableRbacAuthorization: true
-    enableSoftDelete: true
+    postgresConnectionString: pgConnectionString
+    cartHandoffFunctionKey: cartHandoffFunctionKey
+    instacartProxySecret: instacartProxySecret
+    instacartProxyUrl: instacartProxyUrl
   }
 }
 
-// Connection string + cart-handoff key created via ARM (no data-plane needed).
-resource pgConnSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
-  parent: kv
-  name: 'PostgresConnectionString'
-  properties: {
-    value: pgConnectionString
+module registry 'modules/registry.bicep' = {
+  name: 'registry'
+  params: {
+    location: location
+    registryName: acrName
   }
 }
 
-resource cartHandoffKeySecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
-  parent: kv
-  name: 'CartHandoffFunctionKey'
-  properties: {
-    value: cartHandoffFunctionKey
-  }
-}
-
-// --------------------------- Container Registry ----------------------------
-
-resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
-  name: acrName
-  location: location
-  sku: { name: 'Basic' }
-  properties: {
-    adminUserEnabled: false
-  }
-}
-
-// ----------------------------- PostgreSQL ----------------------------------
-
-resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
-  name: pgName
-  location: location
-  sku: {
-    name: 'Standard_B1ms'
-    tier: 'Burstable'
-  }
-  properties: {
+module postgres 'modules/postgres.bicep' = {
+  name: 'postgres'
+  params: {
+    location: postgresLocation
+    serverName: pgName
+    adminUser: pgAdminUser
+    adminPassword: pgAdminPassword
+    databaseName: databaseName
     version: postgresVersion
-    administratorLogin: pgAdminUser
-    administratorLoginPassword: pgAdminPassword
-    storage: { storageSizeGB: 32 }
-    backup: { backupRetentionDays: 7, geoRedundantBackup: 'Disabled' }
-    highAvailability: { mode: 'Disabled' }
-    authConfig: {
-      activeDirectoryAuth: 'Enabled'
-      passwordAuth: 'Enabled'
-      tenantId: subscription().tenantId
-    }
+    tenantId: subscription().tenantId
+    devClientIp: devClientIp
   }
 }
 
-resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
-  parent: postgres
-  name: databaseName
-  properties: {
-    charset: 'UTF8'
-    collation: 'en_US.utf8'
+module identity 'modules/identity.bicep' = {
+  name: 'identity'
+  params: {
+    location: location
+    identityName: apiIdentityName
   }
 }
 
-// Allow other Azure services (incl. Container Apps) to reach the server.
-resource pgFwAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
-  parent: postgres
-  name: 'AllowAzureServices'
-  properties: {
-    startIpAddress: '0.0.0.0'
-    endIpAddress: '0.0.0.0'
+module containerApp 'modules/container-app.bicep' = {
+  name: 'container-app'
+  params: {
+    location: location
+    environmentName: caeName
+    appName: apiName
+    logAnalyticsName: observability.outputs.logAnalyticsName
+    appInsightsName: observability.outputs.appInsightsName
+    registryName: registry.outputs.registryName
+    registryLoginServer: registry.outputs.loginServer
+    keyVaultName: keyVault.outputs.keyVaultName
+    keyVaultUri: keyVault.outputs.keyVaultUri
+    identityId: identity.outputs.id
+    identityPrincipalId: identity.outputs.principalId
+    containerImage: containerImage
+    azureAdTenantId: azureAdTenantId
+    azureAdClientId: azureAdClientId
+    allowedOrigins: allowedOrigins
+    linkbackBaseUrl: linkbackBaseUrl
+    cartHandoffFunctionUrl: cartHandoffFunctionUrl
   }
 }
 
-// Optional: allow a dev machine for EF migrations.
-resource pgFwDev 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = if (!empty(devClientIp)) {
-  parent: postgres
-  name: 'AllowDevMachine'
-  properties: {
-    startIpAddress: devClientIp
-    endIpAddress: devClientIp
+module functionApp 'modules/function-app.bicep' = {
+  name: 'function-app'
+  params: {
+    location: location
+    functionAppName: funcName
+    planName: funcPlanName
+    storageAccountName: funcStgName
+    appInsightsName: observability.outputs.appInsightsName
+    keyVaultName: keyVault.outputs.keyVaultName
+    runtimeName: functionRuntimeName
+    runtimeVersion: functionRuntimeVersion
   }
 }
 
-// Allow-list the pgvector extension (must precede CREATE EXTENSION vector).
-resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = {
-  parent: postgres
-  name: 'azure.extensions'
-  properties: {
-    value: 'VECTOR'
-    source: 'user-override'
-  }
-}
-
-// ------------------- API identity + role assignments -----------------------
-
-resource apiIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: apiIdentityName
-  location: location
-}
-
-resource apiAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(acr.id, apiIdentity.id, roleAcrPull)
-  scope: acr
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleAcrPull)
-    principalId: apiIdentity.properties.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-resource apiKvSecretsUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(kv.id, apiIdentity.id, roleKeyVaultSecretsUser)
-  scope: kv
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleKeyVaultSecretsUser)
-    principalId: apiIdentity.properties.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-// ----------------------- Container Apps Environment ------------------------
-
-resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
-  name: caeName
-  location: location
-  properties: {
-    appLogsConfiguration: {
-      destination: 'log-analytics'
-      logAnalyticsConfiguration: {
-        customerId: law.properties.customerId
-        sharedKey: law.listKeys().primarySharedKey
-      }
-    }
-  }
-}
-
-// ----------------------------- API Container App ---------------------------
-
-resource api 'Microsoft.App/containerApps@2024-03-01' = {
-  name: apiName
-  location: location
-  identity: {
-    type: 'UserAssigned'
-    userAssignedIdentities: {
-      '${apiIdentity.id}': {}
-    }
-  }
-  properties: {
-    managedEnvironmentId: cae.id
-    configuration: {
-      activeRevisionsMode: 'Single'
-      ingress: {
-        external: true
-        targetPort: 8080
-        transport: 'auto'
-        allowInsecure: false
-      }
-      registries: [
-        {
-          server: acr.properties.loginServer
-          identity: apiIdentity.id
-        }
-      ]
-      secrets: [
-        {
-          name: 'pg-conn'
-          keyVaultUrl: '${kv.properties.vaultUri}secrets/PostgresConnectionString'
-          identity: apiIdentity.id
-        }
-        {
-          name: 'carthandoff-key'
-          keyVaultUrl: '${kv.properties.vaultUri}secrets/CartHandoffFunctionKey'
-          identity: apiIdentity.id
-        }
-      ]
-    }
-    template: {
-      containers: [
-        {
-          name: 'api'
-          image: containerImage
-          resources: {
-            cpu: json('0.5')
-            memory: '1Gi'
-          }
-          env: [
-            { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
-            { name: 'AzureAd__TenantId', value: azureAdTenantId }
-            { name: 'AzureAd__ClientId', value: azureAdClientId }
-            { name: 'Cors__AllowedOrigins__0', value: frontendOrigin }
-            { name: 'CartHandoff__FunctionUrl', value: cartHandoffFunctionUrl }
-            { name: 'CartHandoff__LinkbackBaseUrl', value: frontendOrigin }
-            { name: 'CartHandoff__FunctionKey', secretRef: 'carthandoff-key' }
-            { name: 'ConnectionStrings__Default', secretRef: 'pg-conn' }
-            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
-          ]
-        }
-      ]
-      scale: {
-        minReplicas: 1
-        maxReplicas: 1
-      }
-    }
-  }
-  dependsOn: [
-    apiAcrPull
-    apiKvSecretsUser
-    pgConnSecret
-    cartHandoffKeySecret
-  ]
-}
-
-// ------------------- Cart-handoff Function (Flex Consumption) ---------------
-
-resource funcStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  name: funcStgName
-  location: location
-  sku: { name: 'Standard_LRS' }
-  kind: 'StorageV2'
-  properties: {
-    allowBlobPublicAccess: false
-    minimumTlsVersion: 'TLS1_2'
-  }
-}
-
-resource funcDeployContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
-  name: '${funcStorage.name}/default/deployments'
-}
-
-resource funcPlan 'Microsoft.Web/serverfarms@2023-12-01' = {
-  name: funcPlanName
-  location: location
-  sku: {
-    tier: 'FlexConsumption'
-    name: 'FC1'
-  }
-  kind: 'functionapp'
-  properties: {
-    reserved: true
-  }
-}
-
-resource funcApp 'Microsoft.Web/sites@2023-12-01' = {
-  name: funcName
-  location: location
-  kind: 'functionapp,linux'
-  identity: {
-    type: 'SystemAssigned'
-  }
-  properties: {
-    serverFarmId: funcPlan.id
-    httpsOnly: true
-    functionAppConfig: {
-      deployment: {
-        storage: {
-          type: 'blobContainer'
-          value: '${funcStorage.properties.primaryEndpoints.blob}deployments'
-          authentication: {
-            type: 'SystemAssignedIdentity'
-          }
-        }
-      }
-      scaleAndConcurrency: {
-        maximumInstanceCount: 40
-        instanceMemoryMB: 2048
-      }
-      runtime: {
-        name: functionRuntimeName
-        version: functionRuntimeVersion
-      }
-    }
-    siteConfig: {
-      appSettings: [
-        { name: 'AzureWebJobsStorage__accountName', value: funcStorage.name }
-        { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
-        // Provider secrets resolved from Key Vault via the Function's managed identity.
-        { name: 'InstacartProxySecret', value: '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=InstacartProxySecret)' }
-        { name: 'InstacartProxyUrl', value: '@Microsoft.KeyVault(VaultName=${kv.name};SecretName=InstacartProxyUrl)' }
-      ]
-    }
-  }
-}
-
-// Function identity -> read KV secrets
-resource funcKvSecretsUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(kv.id, funcApp.id, roleKeyVaultSecretsUser)
-  scope: kv
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleKeyVaultSecretsUser)
-    principalId: funcApp.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-// Function identity -> deployment storage (identity-based, no storage keys)
-resource funcStorageBlobOwner 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(funcStorage.id, funcApp.id, roleStorageBlobDataOwner)
-  scope: funcStorage
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleStorageBlobDataOwner)
-    principalId: funcApp.identity.principalId
-    principalType: 'ServicePrincipal'
+module staticWebApp 'modules/static-web-app.bicep' = {
+  name: 'static-web-app'
+  params: {
+    name: staticWebAppName
+    location: staticWebAppLocation
+    customDomains: staticWebAppCustomDomains
   }
 }
 
 // ------------------------------- Outputs -----------------------------------
 
-output apiFqdn string = api.properties.configuration.ingress.fqdn
-output apiUrl string = 'https://${api.properties.configuration.ingress.fqdn}'
-output acrLoginServer string = acr.properties.loginServer
-output postgresFqdn string = postgres.properties.fullyQualifiedDomainName
-output keyVaultUri string = kv.properties.vaultUri
-output functionHostName string = funcApp.properties.defaultHostName
-output apiIdentityPrincipalId string = apiIdentity.properties.principalId
+output apiUrl string = containerApp.outputs.url
+output apiFqdn string = containerApp.outputs.fqdn
+output acrLoginServer string = registry.outputs.loginServer
+output postgresFqdn string = postgres.outputs.fullyQualifiedDomainName
+output keyVaultUri string = keyVault.outputs.keyVaultUri
+output functionHostName string = functionApp.outputs.defaultHostName
+output apiIdentityPrincipalId string = identity.outputs.principalId
+output staticWebAppHostname string = staticWebApp.outputs.defaultHostname
+output staticWebAppName string = staticWebApp.outputs.name

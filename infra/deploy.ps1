@@ -2,7 +2,8 @@
 # simple-prep - deploy helper
 #
 # Usage:
-#   1. Edit infra/main.parameters.json (namePrefix, azureAd*, frontendOrigin).
+#   1. Edit infra/main.parameters.json (namePrefix, azureAd*, allowedOrigins,
+#      linkbackBaseUrl, cartHandoffFunctionUrl, staticWebApp*).
 #   2. Make sure you are logged into the correct tenant/subscription:
 #        az login --tenant <tenant-id>
 #        az account set --subscription <subscription-id>

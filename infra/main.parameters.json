@@ -5,6 +5,9 @@
     "namePrefix": {
       "value": "simpleprep-dev"
     },
+    "postgresLocation": {
+      "value": "eastus2"
+    },
     "pgAdminUser": {
       "value": "simpleprep"
     },
@@ -23,14 +26,29 @@
     "azureAdClientId": {
       "value": "cd2eda76-38dd-4cde-a920-1ce4eaae00fd"
     },
-    "frontendOrigin": {
-      "value": "http://localhost:5173"
+    "allowedOrigins": {
+      "value": [
+        "https://panoprep.com",
+        "https://www.panoprep.com"
+      ]
+    },
+    "linkbackBaseUrl": {
+      "value": "https://panoprep.com"
     },
     "cartHandoffFunctionUrl": {
       "value": "https://REPLACE-with-your-function-host/api/carthandoff"
     },
     "containerImage": {
       "value": "REPLACE-with-your-acr.azurecr.io/simpleprep-api:v1"
+    },
+    "staticWebAppName": {
+      "value": "simpleprep-dev-web"
+    },
+    "staticWebAppLocation": {
+      "value": "eastus2"
+    },
+    "staticWebAppCustomDomains": {
+      "value": []
     }
   }
 }
