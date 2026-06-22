@@ -945,6 +945,38 @@ a {
   background: var(--accent-soft);
 }
 
+.add-link--subtle {
+  border-style: solid;
+  border-color: transparent;
+  padding: 6px 14px;
+  font-size: 12px;
+}
+
+/* Quick-add ingredient: single parsing input */
+.ingredient-quickadd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-3);
+  color: var(--text-tertiary);
+  transition: var(--transition);
+}
+
+.ingredient-quickadd:focus-within {
+  border-color: var(--accent);
+  border-style: solid;
+  color: var(--accent);
+}
+
+.ingredient-quickadd .input--ghost {
+  flex: 1;
+  font-size: 14px;
+  padding: 6px 4px;
+}
+
 .picker {
   position: relative;
 }

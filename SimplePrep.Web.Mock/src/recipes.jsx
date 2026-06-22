@@ -94,6 +94,88 @@ function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creati
 
 // ---------- Editor ----------
 
+// Parse a free-typed line like "2 cups flour", "1 egg", or just "bread" into
+// { qty, unit, name }. Common case defaults: missing qty -> "1", missing unit -> "each".
+const UNIT_SYNONYMS = {
+  tablespoon: "tbsp", tablespoons: "tbsp", tbsps: "tbsp",
+  teaspoon: "tsp", teaspoons: "tsp", tsps: "tsp",
+  ounce: "oz", ounces: "oz", ozs: "oz",
+  pound: "lb", pounds: "lb", lbs: "lb",
+  gram: "g", grams: "g", gr: "g",
+  kilogram: "kg", kilograms: "kg", kilo: "kg", kilos: "kg",
+  milliliter: "ml", milliliters: "ml", millilitre: "ml",
+  litre: "liter", litres: "liter", liters: "liter", l: "liter",
+  cups: "cup", pints: "pint", quarts: "quart", gallons: "gallon",
+  cans: "can", bags: "bag", bottles: "bottle", jars: "jar",
+  boxes: "box", packages: "package", pkg: "package", pkgs: "package",
+  cloves: "clove", bunches: "bunch", pinches: "pinch", dozens: "dozen",
+};
+
+function parseIngredientLine(line) {
+  const raw = (line || "").trim();
+  if (!raw) return null;
+
+  const unitLookup = {};
+  (window.UNITS || []).forEach(u => { unitLookup[u.toLowerCase()] = u; });
+
+  const tokens = raw.split(/\s+/);
+  let qty = "";
+
+  // Leading quantity: integer, decimal, simple fraction, or mixed "1 1/2".
+  const numRe = /^\d+(\.\d+)?$|^\d+\/\d+$/;
+  if (numRe.test(tokens[0])) {
+    qty = tokens.shift();
+    if (tokens.length && /^\d+$/.test(qty) && /^\d+\/\d+$/.test(tokens[0])) {
+      qty += " " + tokens.shift();
+    }
+  }
+
+  // Only treat the next token as a unit if something is left to be the name.
+  let unit = "each";
+  if (tokens.length >= 2) {
+    const cand = tokens[0].toLowerCase().replace(/\.$/, "");
+    const resolved = unitLookup[cand] || unitLookup[UNIT_SYNONYMS[cand]];
+    if (resolved) {
+      unit = resolved;
+      tokens.shift();
+    }
+  }
+
+  const name = tokens.join(" ").trim();
+  if (!name) return null;
+  return { qty: qty || "1", unit, name };
+}
+
+function QuickAddIngredient({ onAdd }) {
+  const [val, setVal] = useState_R("");
+  const inputRef = useRef_R(null);
+
+  function commit() {
+    const lines = val.split(/\n/).map(l => l.trim()).filter(Boolean);
+    const parsed = lines.map(parseIngredientLine).filter(Boolean);
+    if (!parsed.length) return;
+    onAdd(parsed);
+    setVal("");
+    if (inputRef.current) inputRef.current.focus();
+  }
+
+  return (
+    <div className="ingredient-quickadd">
+      <Icon name="plus" size={14} />
+      <input
+        ref={inputRef}
+        className="input input--ghost"
+        placeholder="Type an ingredient and press Enter — e.g. “2 cups flour”, “1 egg”, “bread”"
+        value={val}
+        onChange={(e) => setVal(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); commit(); }
+        }}
+      />
+    </div>
+  );
+}
+
 function IngredientRowEditor({ ing, isLast, onChange, onDelete, onEnter, onBackspaceEmpty, rowRef }) {
   return (
     <div className="ingredient-row" ref={rowRef}>
@@ -176,8 +258,17 @@ function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onToggleThis
   function addIng() {
     onUpdate({
       ...recipe,
-      ingredients: [...recipe.ingredients, { id: "i" + Date.now(), qty: "", unit: "each", name: "", brand: "" }],
+      ingredients: [...recipe.ingredients, { id: "i" + Date.now(), qty: "1", unit: "each", name: "", brand: "" }],
     });
+    markEdited();
+  }
+  function addParsedIngredients(parsed) {
+    if (!parsed || !parsed.length) return;
+    const base = Date.now();
+    const newOnes = parsed.map((p, i) => ({
+      id: "i" + base + "-" + i, qty: p.qty, unit: p.unit, name: p.name, brand: "",
+    }));
+    onUpdate({ ...recipe, ingredients: [...recipe.ingredients, ...newOnes] });
     markEdited();
   }
   function updateStep(idx, val) {
@@ -322,8 +413,9 @@ function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onToggleThis
             />
           ))}
         </div>
-        <button className="add-link" onClick={addIng} style={{ marginTop: 8 }}>
-          + Add ingredient
+        <QuickAddIngredient onAdd={addParsedIngredients} />
+        <button className="add-link add-link--subtle" onClick={addIng} style={{ marginTop: 8 }}>
+          + Add row manually
         </button>
       </div>
 
