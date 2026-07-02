@@ -1,98 +1,55 @@
 // Shared components for Mise meal planner
 import React from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Search,
+  Plus,
+  X,
+  Settings,
+  GripVertical,
+  Check,
+  Undo2,
+  ExternalLink,
+  ShoppingCart,
+} from "lucide-react";
 
-const { useState, useRef, useEffect, useCallback, useMemo } = React;
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Select, InlineSelect } from "@/components/ui/select";
 
-// ---------- Icons (inline minimal strokes; no decorative SVG) ----------
-function Icon({ name, size = 14 }) {
-  const s = size;
-  const stroke = "currentColor";
-  const sw = 1.6;
-  switch (name) {
-    case "chevron-left":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M10 3l-5 5 5 5" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      );
-    case "chevron-right":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M6 3l5 5-5 5" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      );
-    case "chevron-down":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M3 6l5 5 5-5" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      );
-    case "search":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <circle cx="7" cy="7" r="4.5" stroke={stroke} strokeWidth={sw}/>
-          <path d="M10.5 10.5L14 14" stroke={stroke} strokeWidth={sw} strokeLinecap="round"/>
-        </svg>
-      );
-    case "plus":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M8 3v10M3 8h10" stroke={stroke} strokeWidth={sw} strokeLinecap="round"/>
-        </svg>
-      );
-    case "x":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M4 4l8 8M12 4l-8 8" stroke={stroke} strokeWidth={sw} strokeLinecap="round"/>
-        </svg>
-      );
-    case "settings":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <circle cx="8" cy="8" r="2.2" stroke={stroke} strokeWidth={sw}/>
-          <path d="M8 1.5v1.8M8 12.7v1.8M14.5 8h-1.8M3.3 8H1.5M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3M12.6 12.6l-1.3-1.3M4.7 4.7L3.4 3.4" stroke={stroke} strokeWidth={sw} strokeLinecap="round"/>
-        </svg>
-      );
-    case "grip":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <circle cx="6" cy="4" r="1" fill={stroke}/>
-          <circle cx="10" cy="4" r="1" fill={stroke}/>
-          <circle cx="6" cy="8" r="1" fill={stroke}/>
-          <circle cx="10" cy="8" r="1" fill={stroke}/>
-          <circle cx="6" cy="12" r="1" fill={stroke}/>
-          <circle cx="10" cy="12" r="1" fill={stroke}/>
-        </svg>
-      );
-    case "check":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M3 8.5l3 3 7-7" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      );
-    case "undo":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M5 5H2v3M2.6 5.4A5.5 5.5 0 1 1 3.8 12" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      );
-    case "external":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M6 3H3v10h10v-3M9 3h4v4M13 3l-6 6" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      );
-    case "cart":
-      return (
-        <svg width={s} height={s} viewBox="0 0 16 16" fill="none">
-          <path d="M1.5 2.5h2l1.6 8a1 1 0 0 0 1 .8H12a1 1 0 0 0 1-.78L14 5H4.2" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"/>
-          <circle cx="6" cy="13.5" r="1" fill={stroke}/>
-          <circle cx="11.5" cy="13.5" r="1" fill={stroke}/>
-        </svg>
-      );
-    default:
-      return null;
-  }
+const { useState, useRef, useEffect } = React;
+
+// ---------- Icons (lucide, keyed by the legacy name-based API) ----------
+const ICONS = {
+  "chevron-left": ChevronLeft,
+  "chevron-right": ChevronRight,
+  "chevron-down": ChevronDown,
+  search: Search,
+  plus: Plus,
+  x: X,
+  settings: Settings,
+  grip: GripVertical,
+  check: Check,
+  undo: Undo2,
+  external: ExternalLink,
+  cart: ShoppingCart,
+};
+
+function Icon({ name, size = 14, className }) {
+  const Cmp = ICONS[name];
+  if (!Cmp) return null;
+  return <Cmp size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+}
+
+// ---------- Wordmark ----------
+function Wordmark({ className }) {
+  return (
+    <span className={cn("font-display font-semibold tracking-[-0.02em] text-foreground", className)}>
+      mise<em className="not-italic text-primary">.</em>
+    </span>
+  );
 }
 
 // ---------- StorePill ----------
@@ -100,7 +57,10 @@ function StorePill({ storeId, withName = true }) {
   const store = window.findStore(storeId);
   if (!store) return null;
   return (
-    <span className="store-pill" style={{ "--store": `var(${store.colorVar})` }}>
+    <span
+      className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.08em] uppercase text-(--store) before:size-2 before:rounded-[2px] before:bg-(--store) before:content-['']"
+      style={{ "--store": `var(${store.colorVar})` }}
+    >
       {withName ? store.name : ""}
     </span>
   );
@@ -108,32 +68,31 @@ function StorePill({ storeId, withName = true }) {
 
 // ---------- StatusBadge ----------
 function StatusBadge({ status = "draft" }) {
-  const cls =
-    status === "pending" ? "badge badge--pending" :
-    status === "confirmed" ? "badge badge--confirmed" :
-    "badge";
+  const variant = status === "pending" || status === "confirmed" ? status : "draft";
   const text = status === "pending" ? "Pending" : status === "confirmed" ? "Confirmed" : "Draft";
-  return <span className={cls}>{text}</span>;
+  return <Badge variant={variant}>{text}</Badge>;
 }
 
 // ---------- StoreSelect ----------
-function StoreSelect({ value, onChange, className = "select", allowNone = false }) {
+function StoreSelect({ value, onChange, className, inline = false, allowNone = false, ...rest }) {
+  const Cmp = inline ? InlineSelect : Select;
   return (
-    <select className={className} value={value || ""} onChange={(e) => onChange(e.target.value || null)}>
+    <Cmp className={className} value={value || ""} onChange={(e) => onChange(e.target.value || null)} {...rest}>
       {allowNone && <option value="">Unassigned</option>}
       {window.STORES.map(s => (
         <option key={s.id} value={s.id}>{s.name}</option>
       ))}
-    </select>
+    </Cmp>
   );
 }
 
 // ---------- UnitSelect ----------
-function UnitSelect({ value, onChange, className = "select" }) {
+function UnitSelect({ value, onChange, className, inline = false, ...rest }) {
+  const Cmp = inline ? InlineSelect : Select;
   return (
-    <select className={className} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Cmp className={className} value={value} onChange={(e) => onChange(e.target.value)} {...rest}>
       {window.UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-    </select>
+    </Cmp>
   );
 }
 
@@ -191,8 +150,15 @@ function SaveIndicator({ trigger }) {
   }, [trigger]);
   if (state === "idle") return null;
   return (
-    <span className={`save-indicator save-indicator--${state}`}>
-      <span className="save-indicator__dot" />
+    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-tertiary">
+      <span
+        className={cn(
+          "size-1.5 rounded-full",
+          state === "saving" && "animate-pulse bg-pending",
+          state === "saved" && "bg-confirmed",
+          state === "idle" && "bg-quaternary"
+        )}
+      />
       {state === "saving" ? "Saving…" : "Saved"}
     </span>
   );
@@ -208,7 +174,10 @@ function InlineEdit({ value, onChange, className = "", readOnly = false }) {
   if (!editing) {
     return (
       <span
-        className={`item-row__name ${className}`}
+        className={cn(
+          "-ml-[3px] inline-block cursor-text rounded-[3px] px-[3px] py-px text-[13.5px] font-medium text-foreground hover:bg-background",
+          className
+        )}
         onClick={(e) => {
           e.stopPropagation();
           if (!readOnly) setEditing(true);
@@ -221,7 +190,7 @@ function InlineEdit({ value, onChange, className = "", readOnly = false }) {
   return (
     <input
       ref={ref}
-      className="item-row__name-input"
+      className="-ml-[3px] w-full rounded-[3px] border border-primary bg-card px-[3px] py-px font-body text-[13.5px] font-medium ring-2 ring-accent outline-none"
       value={local}
       onChange={(e) => setLocal(e.target.value)}
       onBlur={() => { onChange(local); setEditing(false); }}
@@ -261,11 +230,19 @@ function CurrencyInput({ value, onChange, placeholder = "Add cost", emptyText, c
 
   if (editing) {
     return (
-      <span className={`currency-input ${compact ? "currency-input--compact" : ""}`}>
-        <span className="currency-input__prefix">$</span>
+      <span
+        className={cn(
+          "inline-flex items-center rounded-md border border-primary bg-card font-mono ring-2 ring-accent",
+          compact ? "px-1.5 py-0.5 text-xs" : "px-2 py-[3px] text-[13px]"
+        )}
+      >
+        <span className="mr-px text-tertiary">$</span>
         <input
           ref={ref}
-          className="currency-input__field"
+          className={cn(
+            "border-none bg-transparent p-0 font-mono outline-none",
+            compact ? "w-[60px] text-xs" : "w-[70px] text-[13px]"
+          )}
           value={local}
           inputMode="decimal"
           onChange={(e) => setLocal(e.target.value)}
@@ -286,13 +263,17 @@ function CurrencyInput({ value, onChange, placeholder = "Add cost", emptyText, c
   return (
     <button
       type="button"
-      className={`currency-display ${!hasValue ? "currency-display--empty" : ""} ${compact ? "currency-display--compact" : ""}`}
+      className={cn(
+        "inline-flex cursor-text items-center gap-px rounded-md border border-transparent font-mono font-medium text-foreground transition-colors duration-100 hover:border-border hover:bg-muted",
+        compact ? "px-1.5 py-0.5 text-xs" : "px-2 py-[3px] text-[13px]",
+        !hasValue && "font-body font-normal italic text-quaternary"
+      )}
       onClick={() => setEditing(true)}
       title="Click to edit"
     >
       {hasValue
-        ? <><span className="currency-display__prefix">$</span>{Number(value).toFixed(2)}</>
-        : <span className="currency-display__placeholder">{emptyText || placeholder}</span>
+        ? <><span className="mr-px font-normal text-tertiary">$</span>{Number(value).toFixed(2)}</>
+        : <span className="font-body italic">{emptyText || placeholder}</span>
       }
     </button>
   );
@@ -306,10 +287,10 @@ window.fmtCost = function(n) {
 
 function LoadingDots() {
   return (
-    <span className="loading-dots" aria-hidden="true">
-      <span className="loading-dots__dot" />
-      <span className="loading-dots__dot" />
-      <span className="loading-dots__dot" />
+    <span className="flex items-center gap-[7px] motion-reduce:*:animate-none motion-reduce:*:opacity-55" aria-hidden="true">
+      <span className="size-[7px] animate-loading-dot rounded-full bg-primary opacity-[0.28]" />
+      <span className="size-[7px] animate-loading-dot rounded-full bg-primary opacity-[0.28] [animation-delay:0.16s]" />
+      <span className="size-[7px] animate-loading-dot rounded-full bg-primary opacity-[0.28] [animation-delay:0.32s]" />
     </span>
   );
 }
@@ -318,26 +299,26 @@ function LoadingScreen({ message = "Loading…", variant = "splash" }) {
   const isSplash = variant === "splash";
   return (
     <div
-      className={isSplash ? "loading-screen" : "loading-block"}
+      className={
+        isSplash
+          ? "flex min-h-screen items-center justify-center bg-background"
+          : "flex min-h-40 items-center justify-center px-6 py-12"
+      }
       role="status"
       aria-live="polite"
       aria-busy="true"
     >
-      <div className={isSplash ? "loading-screen__inner" : "loading-block__inner"}>
-        {isSplash && (
-          <div className="loading-screen__wordmark">
-            mise<em>.</em>
-          </div>
-        )}
+      <div className="flex flex-col items-center gap-5 text-center">
+        {isSplash && <Wordmark className="text-[32px]" />}
         <LoadingDots />
-        {message && <p className="loading-screen__message">{message}</p>}
+        {message && <p className="m-0 text-[13px] tracking-[0.01em] text-tertiary">{message}</p>}
       </div>
     </div>
   );
 }
 
 export {
-  Icon, StorePill, StatusBadge, StoreSelect, UnitSelect,
+  Icon, Wordmark, StorePill, StatusBadge, StoreSelect, UnitSelect,
   AutoTextarea, useClickOutside, SaveIndicator, InlineEdit, CurrencyInput,
   LoadingScreen,
 };

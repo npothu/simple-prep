@@ -6,8 +6,24 @@ import {
   InlineEdit, CurrencyInput, SaveIndicator, LoadingScreen, useClickOutside,
 } from "./components.jsx";
 import { PreviewCartModal } from "./preview-cart.jsx";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const { useState: useState_TW, useRef: useRef_TW, useEffect: useEffect_TW, useMemo: useMemo_TW } = React;
+
+const pickerPopClass =
+  "absolute top-[calc(100%+4px)] right-0 left-0 z-50 max-h-80 overflow-y-auto rounded-lg border border-border bg-popover p-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.12),0_2px_6px_-2px_rgba(0,0,0,0.04)]";
+const pickerOptionClass =
+  "flex cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 text-[13px] transition-colors duration-100";
+const previewCartBtnClass =
+  "inline-flex size-[26px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent p-0 text-muted-foreground transition-colors duration-100 hover:border-primary hover:bg-accent hover:text-primary";
+const addLinkClass =
+  "w-full cursor-pointer rounded-lg border border-dashed border-border bg-transparent px-3.5 py-2.5 text-left text-[13px] font-medium text-tertiary transition-colors duration-100 hover:border-primary hover:bg-accent hover:text-primary";
+const eyebrowClass = "text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary";
+const checkedTextClass = "text-tertiary line-through decoration-quaternary decoration-1";
 
 function MealPicker({ recipes, plan, onAdd, onClose }) {
   const [q, setQ] = useState_TW("");
@@ -19,34 +35,34 @@ function MealPicker({ recipes, plan, onAdd, onClose }) {
   r.tags.some((t) => t.toLowerCase().includes(q.toLowerCase()))
   );
   return (
-    <div className="picker__pop" ref={ref}>
-      <div style={{ padding: "4px 4px 8px" }}>
-        <div className="search">
-          <Icon name="search" />
-          <input
+    <div className={pickerPopClass} ref={ref}>
+      <div className="px-1 pt-1 pb-2">
+        <div className="relative flex-1">
+          <Icon name="search" className="pointer-events-none absolute top-1/2 left-[11px] size-3.5 -translate-y-1/2 text-tertiary" />
+          <Input
             autoFocus
-            className="input"
+            className="pl-[34px]"
             placeholder="Search recipes…"
             value={q}
             onChange={(e) => setQ(e.target.value)} />
-          
+
         </div>
       </div>
-      {matches.length === 0 && <div className="picker__empty">No recipes match.</div>}
+      {matches.length === 0 && <div className="p-3 text-center text-[13px] text-tertiary">No recipes match.</div>}
       {matches.map((r) => {
         const isTaken = taken.has(r.id);
         return (
           <div
             key={r.id}
-            className={`picker__option ${isTaken ? "picker__option--active" : ""}`}
+            className={cn(pickerOptionClass, isTaken ? "bg-accent" : "hover:bg-muted")}
             onClick={() => {if (!isTaken) {onAdd(r);onClose();}}}>
-            
-            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <span style={{ fontWeight: 500 }}>{r.title}</span>
-              <span className="meta">{r.servings} servings · {r.tags.slice(0, 3).join(", ")}</span>
+
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium">{r.title}</span>
+              <span className="text-[11px] text-tertiary">{r.servings} servings · {r.tags.slice(0, 3).join(", ")}</span>
             </div>
             {isTaken ?
-            <span className="meta" style={{ color: "var(--accent)" }}>Already added</span> :
+            <span className="text-[11px] text-primary">Already added</span> :
             <Icon name="plus" />
             }
           </div>);
@@ -61,19 +77,19 @@ function ListPicker({ lists, plan, onAdd, onClose }) {
   useClickOutside(ref, onClose);
   const taken = new Set(plan.activeLists);
   return (
-    <div className="picker__pop" ref={ref}>
+    <div className={pickerPopClass} ref={ref}>
       {lists.map((l) => {
         const isTaken = taken.has(l.id);
         return (
           <div
             key={l.id}
-            className={`picker__option ${isTaken ? "picker__option--active" : ""}`}
+            className={cn(pickerOptionClass, isTaken ? "bg-accent" : "hover:bg-muted")}
             onClick={() => {if (!isTaken) {onAdd(l);onClose();}}}>
-            
-            <span style={{ fontWeight: 500 }}>{l.name}</span>
+
+            <span className="font-medium">{l.name}</span>
             {isTaken ?
-            <span className="meta" style={{ color: "var(--accent)" }}>Active</span> :
-            <span className="meta">{l.itemCount ?? l.items.length} items</span>
+            <span className="text-[11px] text-primary">Active</span> :
+            <span className="text-[11px] text-tertiary">{l.itemCount ?? l.items.length} items</span>
             }
           </div>);
 
@@ -85,31 +101,37 @@ function ListPicker({ lists, plan, onAdd, onClose }) {
 function MealRow({ meal, recipe, onChangeServings, onChangeStore, onRemove, onOpen, onPreviewCart }) {
   if (!recipe) return null;
   return (
-    <div className="meal-row">
-      <div className="meal-row__top">
-        <span className="meal-row__title" onClick={onOpen}>{recipe.title}</span>
-        <span className="meal-row__servings">
+    <div className="group mb-2 flex flex-col gap-1 rounded-lg border border-border bg-card px-3.5 py-3 transition-colors duration-100 hover:border-border-strong">
+      <div className="flex items-center justify-between gap-3">
+        <span
+          className="cursor-pointer font-display text-sm font-medium tracking-[-0.005em] text-foreground hover:text-primary"
+          onClick={onOpen}>
+          {recipe.title}
+        </span>
+        <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
           <input
             type="number"
             min={1}
+            className="w-[38px] rounded-[4px] border border-transparent bg-transparent px-1 py-0.5 text-right font-mono text-xs outline-none transition-colors duration-100 hover:bg-muted focus:border-primary focus:bg-card"
             value={meal.servings}
             onChange={(e) => onChangeServings(Math.max(1, +e.target.value || 1))} />
-          
+
           servings
         </span>
       </div>
-      <div className="meal-row__bot">
-        <span className="meal-row__store">
+      <div className="flex items-center justify-between gap-3 text-xs text-tertiary">
+        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           Store:
-          <select value={meal.defaultStore || ""} onChange={(e) => onChangeStore(e.target.value)}>
-            {window.STORES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <StoreSelect inline value={meal.defaultStore || ""} onChange={(v) => onChangeStore(v)} />
         </span>
-        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <button className="preview-cart-btn" onClick={onPreviewCart} title="Preview cart" aria-label="Preview cart">
+        <span className="flex items-center gap-1.5">
+          <button className={previewCartBtnClass} onClick={onPreviewCart} title="Preview cart" aria-label="Preview cart">
             <Icon name="cart" size={13} />
           </button>
-          <button className="meal-row__remove" onClick={onRemove} title="Remove from week">
+          <button
+            className="flex size-[22px] cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent text-quaternary opacity-0 transition-opacity duration-100 group-hover:opacity-100 hover:bg-muted hover:text-destructive"
+            onClick={onRemove}
+            title="Remove from week">
             <Icon name="x" size={14} />
           </button>
         </span>
@@ -121,15 +143,22 @@ function MealRow({ meal, recipe, onChangeServings, onChangeStore, onRemove, onOp
 function ListRow({ list, onRemove, onOpen, onPreviewCart }) {
   if (!list) return null;
   return (
-    <div className="list-row">
-      <div className="list-row__top">
-        <span className="list-row__title" onClick={onOpen}>{list.name}</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span className="text-tertiary mono" style={{ fontSize: 12 }}>{list.itemCount ?? list.items.length} items</span>
-          <button className="preview-cart-btn" onClick={onPreviewCart} title="Preview cart" aria-label="Preview cart">
+    <div className="group mb-2 flex flex-col gap-1 rounded-lg border border-border bg-card px-3.5 py-3 transition-colors duration-100 hover:border-border-strong">
+      <div className="flex items-center justify-between gap-3">
+        <span
+          className="cursor-pointer font-display text-sm font-medium tracking-[-0.005em] text-foreground hover:text-primary"
+          onClick={onOpen}>
+          {list.name}
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="font-mono text-xs text-tertiary">{list.itemCount ?? list.items.length} items</span>
+          <button className={previewCartBtnClass} onClick={onPreviewCart} title="Preview cart" aria-label="Preview cart">
             <Icon name="cart" size={13} />
           </button>
-          <button className="list-row__remove" onClick={onRemove} title="Deactivate">
+          <button
+            className="flex size-[22px] cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent text-quaternary opacity-0 transition-opacity duration-100 group-hover:opacity-100 hover:bg-muted hover:text-destructive"
+            onClick={onRemove}
+            title="Deactivate">
             <Icon name="x" size={14} />
           </button>
         </span>
@@ -154,28 +183,31 @@ function QuickAddRow({ onAdd }) {
   }
 
   return (
-    <div className="quick-add">
-      <div className="eyebrow" style={{ marginBottom: 8 }}>Quick add</div>
-      <div className="quick-add__row">
-        <input
-          className="input input--num"
-          type="number" min={0.25} step={0.25}
-          value={qty}
-          onChange={(e) => setQty(e.target.value)} />
-        
-        <UnitSelect value={unit} onChange={setUnit} />
-        <input
-          ref={nameRef}
-          className="input"
-          placeholder="Item name…"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {if (e.key === "Enter") submit();}} />
-        
-        <StoreSelect value={store} onChange={setStore} />
-        <button className="btn btn--primary btn--sm" onClick={submit}>
-          <Icon name="plus" size={12} /> Add
-        </button>
+    <div className="mt-2 rounded-lg border border-border bg-card p-2.5">
+      <div className={cn(eyebrowClass, "mb-2")}>Quick add</div>
+      <div className="flex flex-col gap-1.5">
+        <div className="grid grid-cols-[48px_84px_1fr] items-center gap-1.5">
+          <Input
+            className="px-2 py-1.5 text-right font-mono text-[13px]"
+            type="number" min={0.25} step={0.25}
+            value={qty}
+            onChange={(e) => setQty(e.target.value)} />
+
+          <UnitSelect value={unit} onChange={setUnit} className="py-1.5 pl-2 text-[13px]" />
+          <Input
+            ref={nameRef}
+            className="px-2 py-1.5 text-[13px]"
+            placeholder="Item name…"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {if (e.key === "Enter") submit();}} />
+        </div>
+        <div className="grid grid-cols-[1fr_auto] items-center gap-1.5">
+          <StoreSelect value={store} onChange={setStore} className="py-1.5 pl-2 text-[13px]" />
+          <Button size="sm" onClick={submit}>
+            <Icon name="plus" size={12} /> Add
+          </Button>
+        </div>
       </div>
     </div>);
 
@@ -202,10 +234,10 @@ function EditableQty({ qty, originalQty, unit, onChange }) {
 
   if (editing) {
     return (
-      <div className="item-row__qty-wrap">
+      <div className="flex flex-col items-end gap-px">
         <input
           ref={inputRef}
-          className="item-row__qty-input"
+          className="w-[70px] rounded-[3px] border border-primary bg-card px-1 py-px text-right font-mono text-xs outline-none ring-2 ring-accent"
           value={local}
           onChange={(e) => setLocal(e.target.value)}
           onBlur={commit}
@@ -215,7 +247,7 @@ function EditableQty({ qty, originalQty, unit, onChange }) {
           }}
         />
         {edited && (
-          <span className="item-row__qty-original">
+          <span className="whitespace-nowrap pr-1 font-mono text-[10.5px] text-quaternary line-through decoration-quaternary">
             {window.fmtQty(originalQty)} {unit}
           </span>
         )}
@@ -224,16 +256,19 @@ function EditableQty({ qty, originalQty, unit, onChange }) {
   }
 
   return (
-    <div className="item-row__qty-wrap">
+    <div className="flex flex-col items-end gap-px">
       <span
-        className={`item-row__qty-display ${edited ? "item-row__qty-display--edited" : ""}`}
+        className={cn(
+          "-mr-1 cursor-text whitespace-nowrap rounded-[3px] border border-transparent px-1 py-px font-mono text-xs text-muted-foreground transition-colors duration-100 hover:border-border hover:bg-background",
+          edited && "font-medium text-primary"
+        )}
         onClick={(e) => { e.stopPropagation(); setEditing(true); }}
         title="Click to edit"
       >
         {window.fmtQty(qty)} {unit}
       </span>
       {edited && (
-        <span className="item-row__qty-original">
+        <span className="whitespace-nowrap pr-1 font-mono text-[10.5px] text-quaternary line-through decoration-quaternary">
           {window.fmtQty(originalQty)} {unit}
         </span>
       )}
@@ -244,15 +279,24 @@ function EditableQty({ qty, originalQty, unit, onChange }) {
 // ---------- Item row (in store card) ----------
 function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragStart, onPointerDragStart, onDragEnd, isDragging, readOnly = false }) {
   const canDrag = !readOnly;
+  const struck = !item.checked;
 
   return (
     <div
-      className={`item-row ${item.checked ? "" : "item-row--checked"} ${isDragging ? "item-row--dragging" : ""}`}
+      className={cn(
+        "group relative grid cursor-grab grid-cols-[14px_22px_1fr_auto] items-start gap-2 px-4 py-[9px] transition-colors duration-100 hover:bg-muted",
+        isDragging && "opacity-35"
+      )}
       draggable={canDrag}
       onDragStart={(e) => canDrag && onDragStart(e, item)}
       onDragEnd={onDragEnd}>
       <span
-        className="item-row__drag-handle"
+        className={cn(
+          "mt-px inline-flex h-[18px] items-center justify-center text-quaternary transition-opacity duration-100",
+          canDrag
+            ? "cursor-grab opacity-65 group-hover:text-tertiary group-hover:opacity-100"
+            : "cursor-default opacity-25"
+        )}
         draggable={canDrag}
         onDragStart={(e) => canDrag && onDragStart(e, item)}
         onPointerDown={(e) => canDrag && onPointerDragStart(e, item)}
@@ -261,29 +305,41 @@ function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragSt
       >
         <Icon name="grip" size={13} />
       </span>
-      
-      <input
-        type="checkbox"
-        className="checkbox item-row__check"
+
+      <Checkbox
+        className="mt-0.5"
         checked={!!item.checked}
         disabled={readOnly}
-        onChange={(e) => {e.stopPropagation();onToggle();}} />
-      
-      <div className="item-row__main">
-        <InlineEdit value={item.displayName} onChange={onRename} readOnly={readOnly} />
+        onClick={(e) => e.stopPropagation()}
+        onCheckedChange={() => onToggle()} />
+
+      <div className="min-w-0">
+        <InlineEdit
+          value={item.displayName}
+          onChange={onRename}
+          readOnly={readOnly}
+          className={cn(struck && checkedTextClass)} />
         {item.brand &&
-        <span className="text-tertiary" style={{ fontSize: 11, marginLeft: 4 }}>
+        <span className="ml-1 text-[11px] text-tertiary">
             · {item.brand}
           </span>
         }
-        <div className="item-row__source">
+        <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-tertiary">
           {item.sources.map((s, i) =>
-          <span key={i} className={`src-${s.kind}`}>{s.label}</span>
+          <span
+            key={i}
+            className={cn(
+              s.kind === "quick" && "text-primary",
+              s.kind === "list" && "italic text-tertiary",
+              s.kind === "recipe" && "text-tertiary"
+            )}>{s.label}</span>
           )}
         </div>
       </div>
       {readOnly ? (
-        <span className="item-row__qty">{window.fmtQty(item.qty)} {item.unit}</span>
+        <span className={cn("whitespace-nowrap pt-0.5 font-mono text-xs text-muted-foreground", struck && checkedTextClass)}>
+          {window.fmtQty(item.qty)} {item.unit}
+        </span>
       ) : (
         <>
           <EditableQty
@@ -292,7 +348,10 @@ function ItemRow({ item, onToggle, onRename, onChangeQty, onChangeUnit, onDragSt
             unit={item.unit}
             onChange={onChangeQty}
           />
-          <UnitSelect value={item.unit} onChange={onChangeUnit} className="select item-row__unit-select" />
+          <UnitSelect
+            value={item.unit}
+            onChange={onChangeUnit}
+            className="w-[72px] min-w-[72px] py-[3px] pr-5 pl-[7px] text-[11px] text-muted-foreground" />
         </>
       )}
     </div>);
@@ -386,34 +445,38 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
 
   return (
     <div
-      className={`store-card store-card--${status} ${collapsed ? "store-card--collapsed" : ""} ${dropTarget === storeId ? "store-card--drop-target" : ""}`}
+      className={cn(
+        "relative flex flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors duration-100",
+        status === "pending" && "bg-[oklch(99%_0.014_85)]",
+        dropTarget === storeId && "border-primary ring-[3px] ring-accent"
+      )}
       data-store-id={storeId || ""}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       style={{ "--store": `var(${store.colorVar})` }}>
-      
-      <div className="store-card__header">
-        <span className="store-card__header-meta">
+
+      <div className={cn("flex items-center justify-between gap-3 px-4 pt-3.5", collapsed ? "pb-3.5" : "pb-2.5")}>
+        <span className="inline-flex items-center gap-2.5">
           <button
-            className="store-card__collapse"
+            className="inline-flex size-[22px] cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-tertiary transition-colors duration-100 hover:bg-muted hover:text-foreground"
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Expand" : "Collapse"}
             title={collapsed ? "Expand" : "Collapse"}
           >
-            <Icon name="chevron-down" size={12} />
+            <Icon name="chevron-down" size={12} className={cn("transition-transform duration-100", collapsed && "-rotate-90")} />
           </button>
           <StorePill storeId={storeId} />
           {collapsed && (
-            <span className="store-card__count">
+            <span className="font-mono text-[11px] text-tertiary">
               {items.length} item{items.length === 1 ? "" : "s"} · {totalUnchecked} to order
             </span>
           )}
         </span>
         <StatusBadge status={status} />
       </div>
-      <div className="store-card__body scroll-soft">
-        {items.length === 0 && <div className="store-card__empty">Drop items here.</div>}
+      <div className={cn("scroll-soft flex flex-col divide-y divide-border border-y border-border py-1", collapsed && "hidden")}>
+        {items.length === 0 && <div className="p-6 text-center text-xs text-tertiary">Drop items here.</div>}
         {items.map((it) =>
         <ItemRow
           key={it.originalKey}
@@ -430,54 +493,60 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
 
         )}
       </div>
-      <div className="store-card__footer">
+      <div className={cn("flex flex-col gap-2 px-3.5 py-3", collapsed && "hidden")}>
         {status === "draft" &&
-        <div className="store-card__send-row">
-          <button className="btn btn--store" onClick={onSend} disabled={isBusy || items.length === 0}>
+        <div className="grid grid-cols-[minmax(0,1fr)_34px] gap-2">
+          <Button
+            className="w-full border-(--store) bg-(--store) font-semibold hover:border-(--store) hover:bg-(--store) hover:brightness-[0.92]"
+            onClick={onSend}
+            disabled={isBusy || items.length === 0}>
               {isBusy ? "Opening…" : <>Send to {store.short} <Icon name="external" size={12} /></>}
-            </button>
-          <button
-            className="btn btn--secondary store-card__log-btn"
+            </Button>
+          <Button
+            variant="secondary"
+            className="size-[34px] flex-none p-0"
             onClick={onCompleteWithoutHandoff}
             disabled={isBusy || items.length === 0}
             title="Mark as already ordered"
             aria-label={`Mark ${store.name} order as already placed`}
           >
             <Icon name="check" size={13} />
-          </button>
+          </Button>
         </div>
         }
         {status === "pending" &&
         <>
-            <button className="btn btn--primary btn--block" onClick={onConfirm} disabled={isBusy}>
+            <Button className="w-full" onClick={onConfirm} disabled={isBusy}>
               <Icon name="check" size={13} /> Confirm order placed
-            </button>
-            <div className="store-card__footer-row">
-              <button className="btn btn--ghost btn--sm" onClick={onSend} disabled={isBusy}>Resend</button>
-              <span className="timestamp">Order opened in new tab</span>
-              <button
-                className="btn btn--ghost btn--sm store-card__undo-btn"
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={onSend} disabled={isBusy}>Resend</Button>
+              <span className="font-mono text-xs text-tertiary">Order opened in new tab</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto flex-none"
                 onClick={onReset}
                 disabled={isBusy}
                 title="Undo pending order"
                 aria-label={`Undo pending ${store.name} order`}
               >
                 <Icon name="undo" size={13} /> Undo
-              </button>
+              </Button>
             </div>
           </>
         }
         {status === "confirmed" &&
         <>
-          <div className="store-card__footer-row">
-            <span className="badge badge--confirmed" style={{ marginRight: "auto" }}>
+          <div className="flex items-center gap-2">
+            <Badge variant="confirmed" className="mr-auto">
               Ordered · {totalUnchecked} items
-            </span>
-            <span className="timestamp">{confirmedAt}</span>
-            <button className="btn btn--ghost btn--sm" onClick={onReset}>Reopen</button>
+            </Badge>
+            <span className="font-mono text-xs text-tertiary">{confirmedAt}</span>
+            <Button variant="ghost" size="sm" onClick={onReset}>Reopen</Button>
           </div>
-          <div className="store-card__footer-row" style={{ paddingTop: 2 }}>
-            <span className="text-tertiary" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 600, marginRight: "auto" }}>
+          <div className="flex items-center gap-2 pt-0.5">
+            <span className="mr-auto text-[11px] font-semibold tracking-[0.06em] uppercase text-tertiary">
               Order total
             </span>
             <CurrencyInput
@@ -498,37 +567,55 @@ function StoreCard({ storeId, items, status, confirmedAt, cost, onToggleItem, on
 function UnassignedCard({ items, onAssignItem }) {
   if (items.length === 0) return null;
   return (
-    <div className="unassigned-card">
-      <div className="unassigned-card__header">
-        <span className="unassigned-card__title">Unassigned · {items.length} item{items.length === 1 ? "" : "s"}</span>
-        <span className="text-tertiary" style={{ fontSize: 12 }}>Drag to a store or pick one →</span>
+    <div className="mb-4 rounded-lg border border-dashed border-border-strong bg-background py-3">
+      <div className="flex items-center justify-between gap-3 px-4 pb-2">
+        <span className="text-xs font-semibold tracking-[0.08em] uppercase text-muted-foreground">
+          Unassigned · {items.length} item{items.length === 1 ? "" : "s"}
+        </span>
+        <span className="text-xs text-tertiary">Drag to a store or pick one →</span>
       </div>
-      {items.map((it) =>
-      <div className="item-row" key={it.originalKey} draggable
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", it.originalKey);
-        window.__draggingItem = it;
-      }}>
-        
-          <span /> {/* spacer for checkbox col */}
-          <div className="item-row__main">
-            <span className="item-row__name">{it.displayName}</span>
-            <div className="item-row__source">
-              {it.sources.map((s, i) => <span key={i} className={`src-${s.kind}`}>{s.label}</span>)}
+      <div className="divide-y divide-border">
+        {items.map((it) =>
+        <div
+          className="grid cursor-grab grid-cols-[14px_1fr_auto] items-center gap-2 px-4 py-[9px] transition-colors duration-100 hover:bg-muted"
+          key={it.originalKey}
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", it.originalKey);
+            window.__draggingItem = it;
+          }}>
+
+            <span className="inline-flex h-[18px] items-center justify-center text-quaternary opacity-65" aria-hidden="true">
+              <Icon name="grip" size={13} />
+            </span>
+            <div className="min-w-0">
+              <span className="-ml-[3px] inline-block cursor-text rounded-[3px] px-[3px] py-px text-[13.5px] font-medium text-foreground hover:bg-background">{it.displayName}</span>
+              <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-tertiary">
+                {it.sources.map((s, i) =>
+                <span
+                  key={i}
+                  className={cn(
+                    s.kind === "quick" && "text-primary",
+                    s.kind === "list" && "italic text-tertiary",
+                    s.kind === "recipe" && "text-tertiary"
+                  )}>{s.label}</span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">{window.fmtQty(it.qty)} {it.unit}</span>
+              <StoreSelect
+              value={null}
+              allowNone
+              onChange={(v) => v && onAssignItem(it, v)}
+              wrapperClassName="w-40"
+              className="py-[5px] text-xs" />
+
             </div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="item-row__qty">{window.fmtQty(it.qty)} {it.unit}</span>
-            <StoreSelect
-            value={null}
-            allowNone
-            onChange={(v) => v && onAssignItem(it, v)}
-            className="select" />
-          
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>);
 
 }
@@ -785,7 +872,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
   }
 
   function storeIdFromPoint(x, y) {
-    const card = document.elementFromPoint(x, y)?.closest(".store-card");
+    const card = document.elementFromPoint(x, y)?.closest("[data-store-id]");
     if (!card) return undefined;
     return card.dataset.storeId || null;
   }
@@ -1096,7 +1183,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
     }
 
     return (
-      <div key={sid} className="store-card-stack" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div key={sid} className="flex flex-col gap-4">
         {cards}
       </div>
     );
@@ -1104,38 +1191,42 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
 
   return (
     <div>
-      <div className="page-header">
-        <div className="page-header__row">
-          <h1 className="h-display">This Week's Meal Plan</h1>
+      <div className="mb-10 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="m-0 font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground">This Week's Meal Plan</h1>
           <SaveIndicator trigger={JSON.stringify({ m: plan.meals.length, q: plan.quickAdds.length, orders: orders.length, items: totalItems })} />
         </div>
-        <div className="week-nav">
-          <button onClick={() => onChangeWeek(-1)} aria-label="Previous week" disabled={changingWeek}><Icon name="chevron-left" /></button>
-          <span className="week-nav__label">
-            <span className="week-nav__date">{currentLabel}</span>
-            {relativeWeekLabel && <span className="week-nav__relative">{relativeWeekLabel}</span>}
+        <div className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+          <Button variant="ghost" size="icon" className="size-[26px]" onClick={() => onChangeWeek(-1)} aria-label="Previous week" disabled={changingWeek}><Icon name="chevron-left" /></Button>
+          <span className="inline-flex min-w-[140px] items-center justify-center gap-2 text-center font-medium text-foreground">
+            <span className="leading-[1.2]">{currentLabel}</span>
+            {relativeWeekLabel && (
+              <span className="whitespace-nowrap text-sm font-normal leading-[1.2] text-tertiary before:mr-2 before:content-['·']">
+                {relativeWeekLabel}
+              </span>
+            )}
           </span>
-          <button onClick={() => onChangeWeek(1)} aria-label="Next week" disabled={changingWeek}><Icon name="chevron-right" /></button>
-          <span className="text-tertiary mono" style={{ marginLeft: 16, fontSize: 12 }}>
+          <Button variant="ghost" size="icon" className="size-[26px]" onClick={() => onChangeWeek(1)} aria-label="Next week" disabled={changingWeek}><Icon name="chevron-right" /></Button>
+          <span className="ml-4 font-mono text-xs text-tertiary">
             {plan.meals.length} meals · {totalItems} items · {orderedStoreIds.length} stores
           </span>
           {showWeekCost && (
-            <span className="week-cost-summary">
-              <span className="week-cost-summary__total">${weekTotalCost.toFixed(2)}</span>
-              <span className="week-cost-summary__count">· {withCost.length} of {completedOrders.length} order{completedOrders.length === 1 ? "" : "s"}</span>
+            <span className="ml-auto inline-flex items-center gap-2 border-l border-border px-3 py-1 font-mono text-[13px] text-muted-foreground">
+              <span className="font-medium text-foreground">${weekTotalCost.toFixed(2)}</span>
+              <span className="text-xs text-tertiary">· {withCost.length} of {completedOrders.length} order{completedOrders.length === 1 ? "" : "s"}</span>
             </span>
           )}
         </div>
       </div>
 
-      <div className="this-week">
+      <div className="grid grid-cols-[minmax(360px,38%)_1fr] items-start gap-10">
         {/* LEFT */}
         <div>
           {/* Meals section */}
-          <div className="section">
-            <div className="section__header">
-              <span className="eyebrow">Meals</span>
-              <span className="text-tertiary mono" style={{ fontSize: 11 }}>{plan.meals.length}</span>
+          <div className="mb-8">
+            <div className="mb-3 flex items-center justify-between">
+              <span className={eyebrowClass}>Meals</span>
+              <span className="font-mono text-[11px] text-tertiary">{plan.meals.length}</span>
             </div>
             {plan.meals.map((m) =>
             <MealRow
@@ -1149,8 +1240,8 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
               onPreviewCart={() => previewMealCart(m, window.findRecipe(m.recipeId, recipes))} />
 
             )}
-            <div className="picker">
-              <button className="add-link" onClick={() => {setShowMealPicker((v) => !v);setShowListPicker(false);}}>
+            <div className="relative">
+              <button className={addLinkClass} onClick={() => {setShowMealPicker((v) => !v);setShowListPicker(false);}}>
                 + Add meal
               </button>
               {showMealPicker &&
@@ -1165,10 +1256,10 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
           </div>
 
           {/* Lists section */}
-          <div className="section">
-            <div className="section__header">
-              <span className="eyebrow">Lists</span>
-              <span className="text-tertiary mono" style={{ fontSize: 11 }}>{plan.activeLists.length}</span>
+          <div className="mb-8">
+            <div className="mb-3 flex items-center justify-between">
+              <span className={eyebrowClass}>Lists</span>
+              <span className="font-mono text-[11px] text-tertiary">{plan.activeLists.length}</span>
             </div>
             {plan.activeLists.map((lid) =>
             <ListRow
@@ -1179,8 +1270,8 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
               onPreviewCart={() => previewListCart(window.findList(lid, lists))} />
 
             )}
-            <div className="picker">
-              <button className="add-link" onClick={() => {setShowListPicker((v) => !v);setShowMealPicker(false);}}>
+            <div className="relative">
+              <button className={addLinkClass} onClick={() => {setShowListPicker((v) => !v);setShowMealPicker(false);}}>
                 + Add list
               </button>
               {showListPicker &&
@@ -1195,38 +1286,36 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
           </div>
 
           {/* Quick add */}
-          <div className="section">
-            <div className="section__header">
-              <span className="eyebrow">One-off items</span>
+          <div className="mb-8">
+            <div className="mb-3 flex items-center justify-between">
+              <span className={eyebrowClass}>One-off items</span>
               {plan.quickAdds.length > 0 && (
-                <button className="preview-cart-btn" onClick={previewQuickAddCart} title="Preview cart" aria-label="Preview cart">
+                <button className={previewCartBtnClass} onClick={previewQuickAddCart} title="Preview cart" aria-label="Preview cart">
                   <Icon name="cart" size={13} />
                 </button>
               )}
             </div>
             <QuickAddRow onAdd={addQuick} />
             {plan.quickAdds.length > 0 &&
-            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+            <div className="mt-3 flex flex-col gap-1.5">
                 {plan.quickAdds.map((q) =>
-              <div key={q.id} style={{
-                display: "flex", alignItems: "center", justifyContent: "space-between",
-                fontSize: 12, color: "var(--text-secondary)", padding: "4px 8px"
-              }}>
+              <div key={q.id} className="flex items-center justify-between px-2 py-1 text-xs text-muted-foreground">
                     <span>
-                      <span className="mono">{window.fmtQty(q.qty)} {q.unit}</span>{" "}
+                      <span className="font-mono">{window.fmtQty(q.qty)} {q.unit}</span>{" "}
                       <span>{q.name}</span>
                       {q.brand && <span className="text-tertiary"> · {q.brand}</span>}
                     </span>
-                    <button
-                  className="btn--icon btn"
-                  style={{ width: 22, height: 22 }}
+                    <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-[22px]"
                   onClick={() => onRemoveQuickAdd(q.id).catch(err => {
                     console.error(err);
                     alert(err.body || err.message || "Reopen the confirmed order before deleting this quick add.");
                   })}>
-                  
+
                       <Icon name="x" size={12} />
-                    </button>
+                    </Button>
                   </div>
               )}
               </div>
@@ -1236,19 +1325,15 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
 
         {/* RIGHT — store cards */}
         <div>
-          <div className="section__header">
-            <span className="eyebrow">Shopping List by Store</span>
-            <span className="text-tertiary mono" style={{ fontSize: 11 }}>
+          <div className="mb-3 flex items-center justify-between">
+            <span className={eyebrowClass}>Shopping List by Store</span>
+            <span className="font-mono text-[11px] text-tertiary">
               {orderedStoreIds.length} active
             </span>
           </div>
 
           {aggregationError && (
-            <div style={{
-              marginBottom: 12, padding: 12,
-              border: "1px solid var(--border)", borderRadius: 8,
-              color: "var(--text-secondary)"
-            }}>
+            <div className="mb-3 rounded-md border border-border p-3 text-muted-foreground">
               {aggregationError}
             </div>
           )}
@@ -1261,7 +1346,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
           <UnassignedCard items={aggregation.unassigned} onAssignItem={assignUnassigned} />
           }
 
-          <div className={orderedStoreIds.length === 1 ? "stores-grid stores-grid--single" : ""}>
+          <div className={orderedStoreIds.length === 1 ? "grid grid-cols-1 items-start gap-4" : ""}>
             {orderedStoreIds.length === 1 ? (
               orderedStoreIds.map((sid) => renderStoreCard(sid))
             ) : (
@@ -1272,11 +1357,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
           </div>
 
           {orderedStoreIds.length === 0 &&
-          <div style={{
-            padding: 48, textAlign: "center",
-            border: "1px dashed var(--border)", borderRadius: 14,
-            color: "var(--text-tertiary)"
-          }}>
+          <div className="rounded-xl border border-dashed border-border p-12 text-center text-tertiary">
               No meals planned. Add a recipe from the library to build your shopping list.
             </div>
           }

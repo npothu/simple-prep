@@ -4,7 +4,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 
-import "./styles.css";
+import "./index.css";
 
 import "./config.js";
 // Optional, gitignored local override for the API base URL. import.meta.glob

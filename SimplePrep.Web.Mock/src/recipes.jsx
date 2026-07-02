@@ -1,8 +1,18 @@
 // Recipes library + editor
 import React from "react";
+import { Search } from "lucide-react";
 import { Icon, AutoTextarea } from "./components.jsx";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Card } from "@/components/ui/card";
 
 const { useState: useState_R, useMemo: useMemo_R, useRef: useRef_R } = React;
+
+// Ghost input base (old .input--ghost)
+const GHOST_INPUT =
+  "w-full rounded-md border border-transparent bg-transparent text-sm text-foreground outline-none transition-colors duration-100 placeholder:text-quaternary hover:bg-muted focus:border-primary focus:bg-card";
 
 function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creating }) {
   const [q, setQ] = useState_R("");
@@ -25,33 +35,36 @@ function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creati
 
   return (
     <div>
-      <div className="page-header">
-        <div className="page-header__row">
-          <h1 className="h-display">Recipes</h1>
-          <button className="btn btn--primary" onClick={onNew} disabled={creating}>
+      <div className="mb-10 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="m-0 font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground">Recipes</h1>
+          <Button onClick={onNew} disabled={creating}>
             <Icon name="plus" /> {creating ? "Creating..." : "New recipe"}
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="toolbar">
-        <div className="search">
-          <Icon name="search" />
-          <input
-            className="input"
+      <div className="mb-5 flex items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-[11px] size-3.5 -translate-y-1/2 text-tertiary" />
+          <Input
+            className="pl-[34px]"
             placeholder="Search recipes or ingredients…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <span className="text-tertiary mono" style={{ fontSize: 12 }}>{filtered.length} of {recipes.length}</span>
+        <span className="font-mono text-xs text-tertiary">{filtered.length} of {recipes.length}</span>
       </div>
 
-      <div className="tag-row">
+      <div className="mb-8 flex flex-wrap gap-2">
         {allTags.map(t => (
           <button
             key={t}
-            className={`tag ${activeTag === t ? "tag--active" : ""}`}
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-1 rounded-full border border-transparent bg-muted px-[9px] py-[3px] text-xs text-muted-foreground transition-colors duration-100 hover:border-border hover:bg-background",
+              activeTag === t && "border-transparent bg-accent text-primary hover:border-transparent hover:bg-accent"
+            )}
             onClick={() => setActiveTag(t)}
           >
             {t}
@@ -59,17 +72,26 @@ function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creati
         ))}
       </div>
 
-      <div className="recipe-grid">
+      <div className="grid grid-cols-3 gap-4 min-[1500px]:grid-cols-4">
         {filtered.map(r => (
-          <div className="recipe-card" key={r.id} onClick={() => onOpen(r.id)}>
-            <h3 className="recipe-card__title">{r.title}</h3>
-            <div className="recipe-card__meta mono">{r.servings} servings</div>
-            <div className="recipe-card__tags">
-              {(r.tags || []).map(t => <span key={t} className="tag" style={{ cursor: "default" }}>{t}</span>)}
+          <Card
+            key={r.id}
+            className="flex min-h-[180px] cursor-pointer flex-col gap-3 p-5 transition-all hover:-translate-y-px hover:border-border-strong"
+            onClick={() => onOpen(r.id)}
+          >
+            <h3 className="m-0 font-display text-lg font-medium leading-[1.2] tracking-[-0.01em] text-foreground">{r.title}</h3>
+            <div className="font-mono text-xs text-tertiary">{r.servings} servings</div>
+            <div className="flex flex-wrap gap-1">
+              {(r.tags || []).map(t => (
+                <span key={t} className="inline-flex cursor-default items-center gap-1 rounded-full border border-transparent bg-muted px-[7px] py-0.5 text-[11px] text-muted-foreground">
+                  {t}
+                </span>
+              ))}
             </div>
-            <div className="recipe-card__bot">
-              <button
-                className={`btn ${inWeek.has(r.id) ? "btn--primary" : "btn--secondary"} btn--sm`}
+            <div className="mt-auto flex items-center justify-between">
+              <Button
+                variant={inWeek.has(r.id) ? "default" : "secondary"}
+                size="sm"
                 onClick={(e) => { e.stopPropagation(); onToggleThisWeek(r); }}
               >
                 {inWeek.has(r.id) ? (
@@ -77,15 +99,12 @@ function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creati
                 ) : (
                   "+ This week"
                 )}
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
         ))}
         {filtered.length === 0 && (
-          <div style={{
-            gridColumn: "1 / -1", padding: 48, textAlign: "center",
-            color: "var(--text-tertiary)", border: "1px dashed var(--border)", borderRadius: 14
-          }}>
+          <div className="col-span-full rounded-xl border border-dashed border-border p-12 text-center text-tertiary">
             No recipes match. Try a different search or tag.
           </div>
         )}
@@ -162,11 +181,11 @@ function QuickAddIngredient({ onAdd }) {
   }
 
   return (
-    <div className="ingredient-quickadd">
+    <div className="mt-2 flex items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-1 text-tertiary transition-colors duration-100 focus-within:border-solid focus-within:border-primary focus-within:text-primary">
       <Icon name="plus" size={14} />
       <input
         ref={inputRef}
-        className="input input--ghost"
+        className={cn(GHOST_INPUT, "flex-1 px-1 py-1.5")}
         placeholder="Type an ingredient and press Enter — e.g. “2 cups flour”, “1 egg”, “bread”"
         value={val}
         onChange={(e) => setVal(e.target.value)}
@@ -180,25 +199,29 @@ function QuickAddIngredient({ onAdd }) {
 
 function IngredientRowEditor({ ing, isLast, onChange, onDelete, onEnter, onBackspaceEmpty, rowRef }) {
   return (
-    <div className="ingredient-row" ref={rowRef}>
-      <span className="ingredient-row__grip"><Icon name="grip" size={14} /></span>
+    <div
+      className="group relative grid grid-cols-[16px_56px_86px_1fr_auto] items-start gap-2 border-t border-transparent py-1.5 hover:bg-card"
+      ref={rowRef}
+    >
+      <span className="flex h-9 cursor-grab items-center justify-center text-quaternary opacity-0 transition-opacity duration-100 group-hover:opacity-100">
+        <Icon name="grip" size={14} />
+      </span>
       <input
-        className="input input--ghost ingredient-row__qty"
+        className={cn(GHOST_INPUT, "px-2 py-1.5 text-right font-mono text-[13px]")}
         value={ing.qty}
         onChange={(e) => onChange({ ...ing, qty: e.target.value })}
         placeholder="0"
       />
-      <select
-        className="select"
-        style={{ padding: "6px 24px 6px 8px", fontSize: 13 }}
+      <Select
+        className="py-1.5 pr-6 pl-2 text-[13px]"
         value={ing.unit}
         onChange={(e) => onChange({ ...ing, unit: e.target.value })}
       >
         {window.UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-      </select>
-      <div className="ingredient-row__main">
+      </Select>
+      <div className="flex min-w-0 flex-col gap-0.5">
         <input
-          className="input input--ghost"
+          className={cn(GHOST_INPUT, "px-2 py-1.5 font-medium")}
           placeholder="ingredient name"
           value={ing.name}
           onChange={(e) => onChange({ ...ing, name: e.target.value })}
@@ -212,15 +235,21 @@ function IngredientRowEditor({ ing, isLast, onChange, onDelete, onEnter, onBacks
           }}
         />
         <input
-          className="ingredient-row__brand"
+          className="w-full rounded-[4px] border border-transparent bg-transparent px-2 py-1 text-xs text-tertiary outline-none transition-colors duration-100 placeholder:text-quaternary hover:border-border hover:bg-card focus:border-primary focus:bg-card focus:ring-2 focus:ring-accent"
           placeholder="brand / product line (optional)"
           value={ing.brand}
           onChange={(e) => onChange({ ...ing, brand: e.target.value })}
         />
       </div>
-      <button className="btn btn--icon ingredient-row__del" onClick={onDelete} title="Delete row">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="mt-1 opacity-0 transition-opacity duration-100 group-hover:opacity-100"
+        onClick={onDelete}
+        title="Delete row"
+      >
         <Icon name="x" size={13} />
-      </button>
+      </Button>
     </div>
   );
 }
@@ -337,70 +366,79 @@ function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onToggleThis
   }
 
   return (
-    <div style={{ maxWidth: 820 }}>
-      <button className="back-link" onClick={onBack}>
+    <div className="max-w-[820px]">
+      <button
+        className="-ml-2 mb-5 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-tertiary transition-colors duration-100 hover:bg-muted hover:text-foreground"
+        onClick={onBack}
+      >
         <Icon name="chevron-left" /> Back to recipes
       </button>
 
-      <div className="editor-title-wrap">
+      <div className="mb-6 flex items-center justify-between gap-4">
         <input
-          className="editor-title"
+          className="-ml-2 w-full rounded-md border border-transparent bg-transparent px-2 py-1 font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground outline-none placeholder:text-quaternary hover:bg-muted focus:border-primary focus:bg-card focus:ring-[3px] focus:ring-accent"
           value={recipe.title}
           onChange={(e) => setField("title", e.target.value)}
           placeholder="Recipe name"
         />
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button
-            className={`btn ${isDirty ? "btn--primary" : "btn--secondary"}`}
+        <div className="flex items-center gap-3">
+          <Button
+            variant={isDirty ? "default" : "secondary"}
             onClick={saveRecipe}
             disabled={saveState === "saving" || !isDirty}
             title={isDirty ? "Save recipe changes" : "No changes to save"}
           >
             {saveState === "saving" ? "Saving..." : isDirty ? "Save" : "Saved"}
-          </button>
+          </Button>
           {saveState === "saved" && (
-            <span className="text-tertiary mono" style={{ fontSize: 12 }}>{saveMessage}</span>
+            <span className="font-mono text-xs text-tertiary">{saveMessage}</span>
           )}
           {saveState === "error" && (
-            <span className="text-tertiary mono" style={{ fontSize: 12 }}>{saveMessage}</span>
+            <span className="font-mono text-xs text-tertiary">{saveMessage}</span>
           )}
           {alreadyInWeek ? (
-            <button className="btn btn--primary" onClick={onToggleThisWeek}>
+            <Button onClick={onToggleThisWeek}>
               <Icon name="check" size={13} /> This week
-            </button>
+            </Button>
           ) : (
-            <button className="btn btn--secondary" onClick={onToggleThisWeek}>
+            <Button variant="secondary" onClick={onToggleThisWeek}>
               <Icon name="plus" /> This week
-            </button>
+            </Button>
           )}
         </div>
       </div>
 
-      <div className="editor-meta">
-        <div className="editor-meta__row">
-          <label>Servings</label>
-          <input
+      <div className="mb-8 flex flex-wrap items-center gap-6 border-b border-border pb-5">
+        <div className="inline-flex items-center gap-2 text-[13px] text-muted-foreground">
+          <label className="text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary">Servings</label>
+          <Input
             type="number" min={1}
+            className="w-14 px-2 py-1 text-center font-mono"
             value={recipe.servings}
             onChange={(e) => setField("servings", Math.max(1, +e.target.value || 1))}
           />
         </div>
-        <div className="editor-meta__row" style={{ flex: 1, flexWrap: "wrap" }}>
-          <label>Tags</label>
+        <div className="inline-flex flex-1 flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+          <label className="text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary">Tags</label>
           {recipe.tags.map(t => (
-            <span key={t} className="tag tag--remove">
+            <span key={t} className="inline-flex items-center gap-1 rounded-full border border-transparent bg-muted py-[3px] pr-1 pl-[9px] text-xs text-muted-foreground">
               {t}
-              <span className="x" onClick={() => removeTag(t)}>×</span>
+              <span
+                className="ml-0.5 inline-flex size-3.5 cursor-pointer items-center justify-center rounded-full text-[13px] leading-none text-tertiary hover:bg-border hover:text-foreground"
+                onClick={() => removeTag(t)}
+              >
+                ×
+              </span>
             </span>
           ))}
           <TagInput onAdd={addTag} />
         </div>
       </div>
 
-      <div className="editor-section">
-        <div className="editor-section__header">
-          <span className="eyebrow">Ingredients</span>
-          <span className="text-tertiary mono" style={{ fontSize: 11 }}>{recipe.ingredients.length}</span>
+      <div className="mb-10">
+        <div className="mb-4 flex items-baseline gap-3">
+          <span className="text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary">Ingredients</span>
+          <span className="font-mono text-[11px] text-tertiary">{recipe.ingredients.length}</span>
         </div>
         <div>
           {recipe.ingredients.map((ing, idx) => (
@@ -416,42 +454,53 @@ function RecipeEditor({ recipe, onUpdate, onDelete, onSave, onBack, onToggleThis
           ))}
         </div>
         <QuickAddIngredient onAdd={addParsedIngredients} />
-        <button className="add-link add-link--subtle" onClick={addIng} style={{ marginTop: 8 }}>
+        <button
+          className="mt-2 w-full cursor-pointer rounded-lg border border-solid border-transparent bg-transparent px-3.5 py-1.5 text-left text-xs font-medium text-tertiary transition-colors duration-100 hover:border-primary hover:bg-accent hover:text-primary"
+          onClick={addIng}
+        >
           + Add row manually
         </button>
       </div>
 
-      <div className="editor-section">
-        <div className="editor-section__header">
-          <span className="eyebrow">Instructions</span>
-          <span className="text-tertiary mono" style={{ fontSize: 11 }}>{steps.length} steps</span>
+      <div className="mb-10">
+        <div className="mb-4 flex items-baseline gap-3">
+          <span className="text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary">Instructions</span>
+          <span className="font-mono text-[11px] text-tertiary">{steps.length} steps</span>
         </div>
         <div>
           {steps.map((step, idx) => (
-            <div className="step-row" key={idx}>
-              <span className="step-row__num mono">{idx + 1}.</span>
+            <div className="group relative grid grid-cols-[32px_1fr_auto] items-start gap-3 py-2" key={idx}>
+              <span className="pt-2.5 text-right font-mono text-[13px] text-tertiary">{idx + 1}.</span>
               <AutoTextarea
                 value={step.content}
                 onChange={(v) => updateStep(idx, v)}
-                className="step-row__text"
+                className="min-h-9 w-full resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-2.5 py-2 font-body text-sm leading-normal text-foreground outline-none transition-colors duration-100 placeholder:text-quaternary hover:border-border hover:bg-card focus:border-primary focus:bg-card focus:ring-2 focus:ring-accent"
                 placeholder="Describe this step…"
                 onEnter={() => idx === steps.length - 1 && addStep()}
                 onBackspaceEmpty={idx > 0 ? () => deleteStep(idx) : null}
               />
-              <button className="btn btn--icon step-row__del" onClick={() => deleteStep(idx)}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="opacity-0 transition-opacity duration-100 group-hover:opacity-100"
+                onClick={() => deleteStep(idx)}
+              >
                 <Icon name="x" size={13} />
-              </button>
+              </Button>
             </div>
           ))}
         </div>
-        <button className="add-link" onClick={addStep} style={{ marginTop: 8 }}>
+        <button
+          className="mt-2 w-full cursor-pointer rounded-lg border border-dashed border-border bg-transparent px-3.5 py-2.5 text-left text-[13px] font-medium text-tertiary transition-colors duration-100 hover:border-primary hover:bg-accent hover:text-primary"
+          onClick={addStep}
+        >
           + Add step
         </button>
       </div>
 
-      <div className="danger-zone">
-        <span className="danger-zone__label">Danger zone</span>
-        <button className="btn btn--danger" onClick={onDelete}>Delete recipe</button>
+      <div className="mt-12 flex items-center justify-between border-t border-border pt-5">
+        <span className="text-xs font-semibold tracking-[0.08em] uppercase text-quaternary">Danger zone</span>
+        <Button variant="destructive" onClick={onDelete}>Delete recipe</Button>
       </div>
     </div>
   );
@@ -461,8 +510,7 @@ function TagInput({ onAdd }) {
   const [v, setV] = useState_R("");
   return (
     <input
-      className="input input--ghost"
-      style={{ width: 110, fontSize: 12, padding: "3px 8px" }}
+      className={cn(GHOST_INPUT, "w-[110px] px-2 py-[3px] text-xs")}
       placeholder="+ add tag"
       value={v}
       onChange={(e) => setV(e.target.value)}

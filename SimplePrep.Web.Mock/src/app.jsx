@@ -1,6 +1,7 @@
 // Mise — root app, routing, persistent state, tweaks panel
 import React from "react";
-import { LoadingScreen } from "./components.jsx";
+import { LoadingScreen, Wordmark } from "./components.jsx";
+import { Button } from "@/components/ui/button";
 import { Sidebar } from "./sidebar.jsx";
 import { ThisWeekView } from "./this-week.jsx";
 import { RecipesLibrary, RecipeEditor } from "./recipes.jsx";
@@ -53,13 +54,16 @@ const ACCENT_MAP = {
 
 function applyAccent(hex) {
   const v = ACCENT_MAP[hex] || ACCENT_MAP["#B7644A"];
-  document.documentElement.style.setProperty("--accent", v.a);
-  document.documentElement.style.setProperty("--accent-hover", v.h);
-  document.documentElement.style.setProperty("--accent-soft", v.s);
+  const root = document.documentElement.style;
+  root.setProperty("--primary", v.a);
+  root.setProperty("--primary-hover", v.h);
+  root.setProperty("--accent", v.s);
+  root.setProperty("--accent-foreground", v.a);
+  root.setProperty("--ring", v.a);
 }
 
 function applyDisplayFont(font) {
-  document.documentElement.style.setProperty("--font-display", `"${font}", system-ui, sans-serif`);
+  document.documentElement.style.setProperty("--display-font", `"${font}", system-ui, sans-serif`);
 }
 
 function applyDensity(d) {
@@ -357,7 +361,11 @@ function App({ account, onSignOut }) {
   }
 
   if (loadError) {
-    return <div className="app"><main className="main">{loadError}</main></div>;
+    return (
+      <div className="grid min-h-screen grid-cols-[220px_1fr]">
+        <main className="w-full max-w-7xl" style={{ padding: "var(--main-pad, 40px 48px)" }}>{loadError}</main>
+      </div>
+    );
   }
 
   // ---- Route helpers ----
@@ -582,7 +590,7 @@ function App({ account, onSignOut }) {
   } else if (route.startsWith("recipes/")) {
     const id = route.split("/")[1];
     const recipe = recipes.find(r => r.id === id);
-    if (!recipe) body = <div>Recipe not found. <button className="btn btn--ghost" onClick={() => setRoute("recipes")}>Back</button></div>;
+    if (!recipe) body = <div>Recipe not found. <Button variant="ghost" onClick={() => setRoute("recipes")}>Back</Button></div>;
     else if (!recipe.detailLoaded) {
       body = <LoadingScreen variant="inline" message="Loading recipe…" />;
     }
@@ -605,7 +613,7 @@ function App({ account, onSignOut }) {
   } else if (route.startsWith("lists/")) {
     const id = route.split("/")[1];
     const list = lists.find(l => l.id === id);
-    if (!list) body = <div>List not found. <button className="btn btn--ghost" onClick={() => setRoute("lists")}>Back</button></div>;
+    if (!list) body = <div>List not found. <Button variant="ghost" onClick={() => setRoute("lists")}>Back</Button></div>;
     else if (!list.detailLoaded) {
       body = <LoadingScreen variant="inline" message="Loading list…" />;
     }
@@ -627,9 +635,9 @@ function App({ account, onSignOut }) {
   }
 
   return (
-    <div className="app">
+    <div className="grid min-h-screen grid-cols-[220px_1fr]">
       <Sidebar route={route} onRoute={go} onOpenSettings={() => setSettingsOpen(true)} account={account} onSignOut={onSignOut} />
-      <main className="main" style={{ padding: "var(--main-pad, 40px 48px)" }}>
+      <main className="w-full max-w-7xl" style={{ padding: "var(--main-pad, 40px 48px)" }}>
         {body}
       </main>
 
@@ -672,18 +680,13 @@ function App({ account, onSignOut }) {
 
 function SignInScreen({ onSignIn, busy, error }) {
   return (
-    <div style={{
-      minHeight: "100vh", display: "flex", flexDirection: "column",
-      alignItems: "center", justifyContent: "center", gap: 16
-    }}>
-      <div className="sidebar__wordmark" style={{ fontSize: 40 }}>
-        mise<em>.</em>
-      </div>
-      <p className="text-secondary" style={{ margin: 0 }}>Sign in to plan your week.</p>
-      <button className="btn btn--primary" onClick={onSignIn} disabled={busy}>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+      <Wordmark className="text-[40px]" />
+      <p className="m-0 text-muted-foreground">Sign in to plan your week.</p>
+      <Button onClick={onSignIn} disabled={busy}>
         {busy ? "Signing in…" : "Sign in"}
-      </button>
-      {error && <p style={{ color: "var(--danger, #b3261e)", maxWidth: 360, textAlign: "center" }}>{error}</p>}
+      </Button>
+      {error && <p className="max-w-90 text-center text-destructive">{error}</p>}
     </div>
   );
 }

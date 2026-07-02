@@ -3,6 +3,15 @@
 // that mirrors the "Send to {store}" functionality on the main store cards.
 
 import React from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogCloseButton,
+} from "@/components/ui/dialog";
 import { Icon, StorePill } from "./components.jsx";
 
 const { useState: useState_PC } = React;
@@ -30,85 +39,94 @@ function PreviewCartModal({ title, subtitle, items, onClose }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
-        <div className="modal__head">
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="flex max-h-[84vh] w-[640px] max-w-[92vw] flex-col">
+        <DialogHeader>
           <div>
-            <h2 className="modal__title">Preview cart</h2>
-            <div className="text-tertiary" style={{ fontSize: 13, marginTop: 4 }}>
+            <DialogTitle>Preview cart</DialogTitle>
+            <div className="mt-1 text-[13px] text-tertiary">
               {title}
               {subtitle && <span className="text-quaternary"> · {subtitle}</span>}
             </div>
           </div>
-          <button className="btn btn--icon" onClick={onClose}><Icon name="x" /></button>
-        </div>
+          <DialogCloseButton />
+        </DialogHeader>
 
-        <div className="preview-summary">
-          <span className="eyebrow">In cart</span>
-          <span className="mono text-secondary" style={{ fontSize: 13 }}>
+        <div className="mb-4 flex items-center justify-between rounded-md bg-muted px-3.5 py-2.5">
+          <span className="text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary">In cart</span>
+          <span className="font-mono text-[13px] text-muted-foreground">
             {totalItems} item{totalItems === 1 ? "" : "s"} · {storeIds.length} store{storeIds.length === 1 ? "" : "s"}
           </span>
         </div>
 
-        <div className="preview-stores">
+        <div className="-mx-2 flex flex-col gap-3 overflow-y-auto px-2">
           {storeIds.map((sid) => {
             const store = window.findStore(sid);
             const storeItems = byStore[sid];
             const opened = !!openedStores[sid];
             return (
-              <div className="preview-store" key={sid} style={{ "--store": `var(${store.colorVar})` }}>
-                <div className="preview-store__head">
+              <div
+                className="flex flex-col gap-2.5 rounded-lg border border-border bg-card px-4 py-3.5"
+                key={sid}
+                style={{ "--store": `var(${store.colorVar})` }}
+              >
+                <div className="flex items-center justify-between">
                   <StorePill storeId={sid} />
-                  <span className="text-tertiary mono" style={{ fontSize: 11 }}>
+                  <span className="font-mono text-[11px] text-tertiary">
                     {storeItems.length} item{storeItems.length === 1 ? "" : "s"}
                   </span>
                 </div>
-                <div className="preview-store__items">
+                <div className="flex flex-col divide-y divide-border border-t border-border">
                   {storeItems.map((it, i) => (
-                    <div className="preview-item" key={i}>
-                      <div className="preview-item__name">
+                    <div className="flex items-baseline justify-between gap-3 py-1.5 text-[13px]" key={i}>
+                      <div className="min-w-0 flex-1">
                         {it.name}
                         {it.brand && <span className="text-tertiary"> · {it.brand}</span>}
                       </div>
-                      <div className="preview-item__qty mono">
+                      <div className="font-mono text-xs whitespace-nowrap text-muted-foreground">
                         {window.fmtQty(it.qty)} {it.unit}
                       </div>
                     </div>
                   ))}
                 </div>
-                <button
-                  className={`btn ${opened ? "btn--secondary" : "btn--store"}`}
+                <Button
+                  variant={opened ? "secondary" : "default"}
+                  className={
+                    opened
+                      ? "w-full"
+                      : "w-full border-(--store) bg-(--store) font-semibold hover:border-(--store) hover:bg-(--store) hover:brightness-[0.92]"
+                  }
                   onClick={() => openCart(sid)}
                   style={!opened ? { "--store": `var(${store.colorVar})` } : null}
                 >
                   {opened ? <><Icon name="check" size={12} /> Opened in new tab</> : <>Open {store.short} cart <Icon name="external" size={12} /></>}
-                </button>
+                </Button>
               </div>
             );
           })}
 
           {unassigned.length > 0 && (
-            <div className="preview-store preview-store--unassigned">
-              <div className="preview-store__head">
-                <span className="unassigned-card__title">Unassigned</span>
-                <span className="text-tertiary mono" style={{ fontSize: 11 }}>
+            <div className="flex flex-col gap-2.5 rounded-lg border border-dashed border-border-strong bg-background px-4 py-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary">Unassigned</span>
+                <span className="font-mono text-[11px] text-tertiary">
                   {unassigned.length} item{unassigned.length === 1 ? "" : "s"}
                 </span>
               </div>
-              <div className="preview-store__items">
+              <div className="flex flex-col divide-y divide-border border-t border-border">
                 {unassigned.map((it, i) => (
-                  <div className="preview-item" key={i}>
-                    <div className="preview-item__name">
+                  <div className="flex items-baseline justify-between gap-3 py-1.5 text-[13px]" key={i}>
+                    <div className="min-w-0 flex-1">
                       {it.name}
                       {it.brand && <span className="text-tertiary"> · {it.brand}</span>}
                     </div>
-                    <div className="preview-item__qty mono">
+                    <div className="font-mono text-xs whitespace-nowrap text-muted-foreground">
                       {window.fmtQty(it.qty)} {it.unit}
                     </div>
                   </div>
                 ))}
               </div>
-              <div className="text-tertiary" style={{ fontSize: 12, padding: "8px 2px 0" }}>
+              <div className="px-0.5 pt-2 text-xs text-tertiary">
                 Assign a store before checkout.
               </div>
             </div>
@@ -116,12 +134,12 @@ function PreviewCartModal({ title, subtitle, items, onClose }) {
         </div>
 
         {storeIds.length === 0 && unassigned.length === 0 && (
-          <div style={{ padding: 32, textAlign: "center", color: "var(--text-tertiary)" }}>
+          <div className="p-8 text-center text-tertiary">
             Nothing to preview yet.
           </div>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
