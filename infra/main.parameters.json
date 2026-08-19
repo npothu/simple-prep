@@ -29,11 +29,12 @@
     "allowedOrigins": {
       "value": [
         "https://panoprep.com",
-        "https://www.panoprep.com"
+        "https://www.panoprep.com",
+        "https://app.panoprep.com"
       ]
     },
     "linkbackBaseUrl": {
-      "value": "https://panoprep.com"
+      "value": "https://app.panoprep.com"
     },
     "cartHandoffFunctionUrl": {
       "value": "https://REPLACE-with-your-function-host/api/carthandoff"
