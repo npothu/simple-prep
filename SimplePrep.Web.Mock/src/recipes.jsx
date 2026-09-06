@@ -49,6 +49,7 @@ function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creati
           <Search className="pointer-events-none absolute top-1/2 left-[11px] size-3.5 -translate-y-1/2 text-tertiary" />
           <Input
             className="pl-[34px]"
+            aria-label="Search recipes or ingredients"
             placeholder="Search recipes or ingredients…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -62,9 +63,10 @@ function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creati
           <button
             key={t}
             className={cn(
-              "inline-flex cursor-pointer items-center gap-1 rounded-full border border-transparent bg-muted px-[9px] py-[3px] text-xs text-muted-foreground transition-colors duration-100 hover:border-border hover:bg-background",
+              "inline-flex cursor-pointer items-center gap-1 rounded-full border border-transparent bg-muted px-3 py-1.5 text-sm text-muted-foreground transition-colors duration-100 hover:border-border hover:bg-background",
               activeTag === t && "border-transparent bg-accent text-primary hover:border-transparent hover:bg-accent"
             )}
+            aria-pressed={activeTag === t}
             onClick={() => setActiveTag(t)}
           >
             {t}
@@ -72,14 +74,14 @@ function RecipesLibrary({ recipes, plan, onOpen, onToggleThisWeek, onNew, creati
         ))}
       </div>
 
-      <div className="grid grid-cols-3 gap-4 min-[1500px]:grid-cols-4">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 min-[1500px]:grid-cols-4">
         {filtered.map(r => (
           <Card
             key={r.id}
             className="flex min-h-[180px] cursor-pointer flex-col gap-3 p-5 transition-all hover:-translate-y-px hover:border-border-strong"
             onClick={() => onOpen(r.id)}
           >
-            <h3 className="m-0 font-display text-lg font-medium leading-[1.2] tracking-[-0.01em] text-foreground">{r.title}</h3>
+            <h3 className="m-0 font-display text-lg font-medium leading-[1.2] tracking-[-0.01em] text-foreground"><button className="cursor-pointer text-left hover:text-primary" onClick={(e) => { e.stopPropagation(); onOpen(r.id); }}>{r.title}</button></h3>
             <div className="font-mono text-xs text-tertiary">{r.servings} servings</div>
             <div className="flex flex-wrap gap-1">
               {(r.tags || []).map(t => (

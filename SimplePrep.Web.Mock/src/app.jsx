@@ -362,8 +362,8 @@ function App({ account, onSignOut }) {
 
   if (loadError) {
     return (
-      <div className="grid min-h-screen grid-cols-[220px_1fr]">
-        <main className="w-full max-w-7xl" style={{ padding: "var(--main-pad, 40px 48px)" }}>{loadError}</main>
+      <div className="app-shell">
+        <main id="main-content" className="app-main" tabIndex={-1}>{loadError}</main>
       </div>
     );
   }
@@ -635,10 +635,11 @@ function App({ account, onSignOut }) {
   }
 
   return (
-    <div className="grid min-h-screen grid-cols-[220px_1fr]">
+    <div className="app-shell">
+      <a href="#main-content" className="skip-link">Skip to content</a>
       <Sidebar route={route} onRoute={go} onOpenSettings={() => setSettingsOpen(true)} account={account} onSignOut={onSignOut} />
-      <main className="w-full max-w-7xl" style={{ padding: "var(--main-pad, 40px 48px)" }}>
-        {body}
+      <main id="main-content" className="app-main" tabIndex={-1}>
+        <div key={route} className="page-enter">{body}</div>
       </main>
 
       <SettingsModal
@@ -680,7 +681,7 @@ function App({ account, onSignOut }) {
 
 function SignInScreen({ onSignIn, busy, error }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+    <div className="sign-in-screen flex min-h-dvh flex-col items-center justify-center gap-5 px-6 text-center">
       <Wordmark className="text-[40px]" />
       <p className="m-0 text-muted-foreground">Sign in to plan your week.</p>
       <Button onClick={onSignIn} disabled={busy}>
@@ -736,7 +737,7 @@ function AuthGate() {
     setAccount(window.auth.getAccount());
   }
 
-  if (!authReady) return null;
+  if (!authReady) return <LoadingScreen message="Getting ready…" />;
   if (!account) return <SignInScreen onSignIn={handleSignIn} busy={signingIn} error={authError} />;
   return <App account={account} onSignOut={handleSignOut} />;
 }

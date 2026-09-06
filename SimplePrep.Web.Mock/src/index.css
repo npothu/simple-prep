@@ -43,7 +43,7 @@
   --ring: oklch(58% 0.105 38);
 
   /* Extra text steps from the original scale */
-  --tertiary: oklch(64% 0.012 50);
+  --tertiary: oklch(53% 0.012 50);
   --quaternary: oklch(75% 0.01 50);
 
   /* Status */
@@ -160,4 +160,50 @@
   &::-webkit-scrollbar-track {
     background: transparent;
   }
+}
+
+/* App layout stays usable from a phone to a wide planning workspace. */
+.app-shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100dvh; }
+.app-main { width: 100%; max-width: 1600px; min-width: 0; margin-inline: auto; padding: var(--main-pad); }
+.app-sidebar { position: sticky; top: 0; display: flex; flex-direction: column; height: 100dvh; padding: 28px 18px 20px; border-right: 1px solid var(--border); background: var(--card); }
+.sidebar-brand { margin-bottom: 40px; }
+.sidebar-nav { display: flex; flex-direction: column; gap: 6px; }
+.nav-item[aria-current="page"] { box-shadow: inset 3px 0 var(--primary); }
+.planner-grid { display: grid; grid-template-columns: minmax(280px, 34%) minmax(0, 1fr); align-items: start; gap: 32px; }
+.planner-grid > * { min-width: 0; }
+.store-columns { display: grid; grid-template-columns: repeat(var(--store-columns), minmax(0, 1fr)); }
+.week-navigation { padding-top: 12px; }
+.week-summary { margin-left: 12px; }
+.sign-in-screen { background: radial-gradient(ellipse at 50% 35%, var(--accent), transparent 65%); }
+.skip-link { position: fixed; top: 12px; left: 12px; z-index: 200; padding: 12px 20px; border-radius: 8px; background: var(--foreground); color: var(--card); transform: translateY(-150%); }
+.skip-link:focus { transform: translateY(0); }
+:where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.page-enter { animation: page-enter 220ms ease-out; }
+@keyframes page-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 1279px) {
+  .store-columns { grid-template-columns: minmax(0, 1fr); }
+  .planner-grid { gap: 24px; }
+  .app-main { padding: 32px 28px; }
+}
+@media (max-width: 1023px) {
+  .planner-grid { grid-template-columns: minmax(0, 1fr); }
+  .app-shell { grid-template-columns: 192px minmax(0, 1fr); }
+  .app-sidebar { padding-inline: 12px; }
+}
+@media (max-width: 639px) {
+  .app-shell { display: block; }
+  .app-sidebar { position: relative; height: auto; padding: 14px 16px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .sidebar-brand { margin-bottom: 12px; padding-block: 0; }
+  .sidebar-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .nav-item { flex-direction: column; gap: 6px; padding: 10px 4px; font-size: 12px; }
+  .nav-item[aria-current="page"] { box-shadow: inset 0 -2px var(--primary); }
+  .sidebar-footer { margin-top: 12px; padding-top: 8px; }
+  .sidebar-footer > span { display: none; }
+  .app-main { padding: 28px 20px; }
+  .app-main h1 { font-size: 28px; }
+  .week-summary { flex-basis: 100%; margin: 6px 0 0; }
+  input, select, textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

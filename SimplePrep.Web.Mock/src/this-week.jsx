@@ -22,7 +22,7 @@ const previewCartBtnClass =
   "inline-flex size-[26px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent p-0 text-muted-foreground transition-colors duration-100 hover:border-primary hover:bg-accent hover:text-primary";
 const addLinkClass =
   "w-full cursor-pointer rounded-lg border border-dashed border-border bg-transparent px-3.5 py-2.5 text-left text-[13px] font-medium text-tertiary transition-colors duration-100 hover:border-primary hover:bg-accent hover:text-primary";
-const eyebrowClass = "text-[11px] font-semibold tracking-[0.08em] uppercase text-tertiary";
+const eyebrowClass = "text-xs font-semibold tracking-[0.1em] uppercase text-muted-foreground";
 const checkedTextClass = "text-tertiary line-through decoration-quaternary decoration-1";
 
 function MealPicker({ recipes, plan, onAdd, onClose }) {
@@ -101,13 +101,13 @@ function ListPicker({ lists, plan, onAdd, onClose }) {
 function MealRow({ meal, recipe, onChangeServings, onChangeStore, onRemove, onOpen, onPreviewCart }) {
   if (!recipe) return null;
   return (
-    <div className="group mb-2 flex flex-col gap-1 rounded-lg border border-border bg-card px-3.5 py-3 transition-colors duration-100 hover:border-border-strong">
+    <div className="group mb-2 flex flex-col gap-1 rounded-lg border border-border bg-card px-4 py-3.5 shadow-[0_2px_6px_-3px_rgba(50,35,25,0.12)] transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-sm">
       <div className="flex items-center justify-between gap-3">
-        <span
-          className="cursor-pointer font-display text-sm font-medium tracking-[-0.005em] text-foreground hover:text-primary"
+        <button
+          className="cursor-pointer text-left font-display text-base font-medium tracking-[-0.005em] text-foreground hover:text-primary"
           onClick={onOpen}>
           {recipe.title}
-        </span>
+        </button>
         <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
           <input
             type="number"
@@ -129,7 +129,7 @@ function MealRow({ meal, recipe, onChangeServings, onChangeStore, onRemove, onOp
             <Icon name="cart" size={13} />
           </button>
           <button
-            className="flex size-[22px] cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent text-quaternary opacity-0 transition-opacity duration-100 group-hover:opacity-100 hover:bg-muted hover:text-destructive"
+            className="flex size-[22px] cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent text-quaternary opacity-100 transition-opacity duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:bg-muted hover:text-destructive"
             onClick={onRemove}
             title="Remove from week">
             <Icon name="x" size={14} />
@@ -143,7 +143,7 @@ function MealRow({ meal, recipe, onChangeServings, onChangeStore, onRemove, onOp
 function ListRow({ list, onRemove, onOpen, onPreviewCart }) {
   if (!list) return null;
   return (
-    <div className="group mb-2 flex flex-col gap-1 rounded-lg border border-border bg-card px-3.5 py-3 transition-colors duration-100 hover:border-border-strong">
+    <div className="group mb-2 flex flex-col gap-1 rounded-lg border border-border bg-card px-4 py-3.5 shadow-[0_2px_6px_-3px_rgba(50,35,25,0.12)] transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <span
           className="cursor-pointer font-display text-sm font-medium tracking-[-0.005em] text-foreground hover:text-primary"
@@ -156,7 +156,7 @@ function ListRow({ list, onRemove, onOpen, onPreviewCart }) {
             <Icon name="cart" size={13} />
           </button>
           <button
-            className="flex size-[22px] cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent text-quaternary opacity-0 transition-opacity duration-100 group-hover:opacity-100 hover:bg-muted hover:text-destructive"
+            className="flex size-[22px] cursor-pointer items-center justify-center rounded-[4px] border-none bg-transparent text-quaternary opacity-100 transition-opacity duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:bg-muted hover:text-destructive"
             onClick={onRemove}
             title="Deactivate">
             <Icon name="x" size={14} />
@@ -408,7 +408,7 @@ function MasonryGrid({ keys, children, columns = 2, gap = 16 }) {
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, 1fr)`, gap }}>
+    <div className="store-columns" style={{ "--store-columns": columns, gap }}>
       {displayCols.map((col, ci) => (
         <div key={ci} style={{ display: "flex", flexDirection: "column", gap }}>
           {col.map((k) => (
@@ -1193,10 +1193,10 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
     <div>
       <div className="mb-10 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-4">
-          <h1 className="m-0 font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground">This Week's Meal Plan</h1>
+          <h1 className="m-0 font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground">Your week</h1>
           <SaveIndicator trigger={JSON.stringify({ m: plan.meals.length, q: plan.quickAdds.length, orders: orders.length, items: totalItems })} />
         </div>
-        <div className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="week-navigation flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Button variant="ghost" size="icon" className="size-[26px]" onClick={() => onChangeWeek(-1)} aria-label="Previous week" disabled={changingWeek}><Icon name="chevron-left" /></Button>
           <span className="inline-flex min-w-[140px] items-center justify-center gap-2 text-center font-medium text-foreground">
             <span className="leading-[1.2]">{currentLabel}</span>
@@ -1207,7 +1207,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
             )}
           </span>
           <Button variant="ghost" size="icon" className="size-[26px]" onClick={() => onChangeWeek(1)} aria-label="Next week" disabled={changingWeek}><Icon name="chevron-right" /></Button>
-          <span className="ml-4 font-mono text-xs text-tertiary">
+          <span className="week-summary font-mono text-xs text-muted-foreground">
             {plan.meals.length} meals · {totalItems} items · {orderedStoreIds.length} stores
           </span>
           {showWeekCost && (
@@ -1219,7 +1219,7 @@ function ThisWeekView({ plan, setPlan, recipes, lists, onOpenRecipe, onOpenList,
         </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(360px,38%)_1fr] items-start gap-10">
+      <div className="planner-grid">
         {/* LEFT */}
         <div>
           {/* Meals section */}

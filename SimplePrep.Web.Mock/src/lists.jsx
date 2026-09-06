@@ -29,7 +29,7 @@ function ListsLibrary({ lists, onOpen, onNew, creating }) {
           onClick={() => onOpen(l.id)}
         >
             <div>
-              <div className="font-display text-base font-medium tracking-[-0.01em] text-foreground">{l.name}</div>
+              <button className="cursor-pointer text-left font-display text-base font-medium tracking-[-0.01em] text-foreground hover:text-primary" onClick={(e) => { e.stopPropagation(); onOpen(l.id); }}>{l.name}</button>
               <div className="mt-0.5 text-xs text-tertiary">
                 Default store: {window.findStore(l.defaultStore)?.name || "—"}
               </div>

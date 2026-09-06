@@ -1,46 +1,43 @@
 // Sidebar nav for Mise
 import React from "react";
+import { CalendarDays, BookOpen, ListChecks, History } from "lucide-react";
 import { Icon, Wordmark } from "./components.jsx";
 import { cn } from "@/lib/utils";
 
 function Sidebar({ route, onRoute, onOpenSettings, account, onSignOut }) {
   const items = [
-    { id: "week",    label: "This Week" },
-    { id: "recipes", label: "Recipes" },
-    { id: "lists",   label: "Lists" },
-    { id: "history", label: "History" },
+    { id: "week",    label: "This week", icon: CalendarDays },
+    { id: "recipes", label: "Recipes", icon: BookOpen },
+    { id: "lists",   label: "Lists", icon: ListChecks },
+    { id: "history", label: "History", icon: History },
   ];
   return (
-    <aside className="sticky top-0 flex h-screen flex-col border-r border-border bg-card px-5 py-6">
-      <div className="mb-8 px-3 py-2">
+    <aside className="app-sidebar">
+      <div className="sidebar-brand px-3 py-2">
         <Wordmark className="text-[22px]" />
       </div>
-      <nav className="flex flex-col gap-0.5">
+      <nav aria-label="Main navigation" className="sidebar-nav">
         {items.map(it => {
           const active = route.startsWith(it.id);
           return (
             <button
               key={it.id}
               className={cn(
-                "flex cursor-pointer items-center gap-3 rounded-md border-none bg-transparent px-3 py-2 text-left text-sm font-medium transition-colors duration-100",
+                "nav-item flex cursor-pointer items-center gap-3 rounded-lg border-none px-3 py-3 text-left text-sm font-medium transition-colors duration-200",
                 active
                   ? "bg-accent text-primary"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
               )}
+              aria-current={active ? "page" : undefined}
               onClick={() => onRoute(it.id)}
             >
-              <span
-                className={cn(
-                  "size-1.5 shrink-0 rounded-full bg-current",
-                  active ? "opacity-100" : "opacity-35"
-                )}
-              />
+              <it.icon size={18} strokeWidth={1.7} aria-hidden="true" />
               {it.label}
             </button>
           );
         })}
       </nav>
-      <div className="mt-auto flex flex-col gap-1 border-t border-border pt-4">
+      <div className="sidebar-footer mt-auto flex flex-col gap-1 border-t border-border pt-4">
         {account && (
           <span
             className="overflow-hidden px-2.5 pb-1 text-[11px] text-ellipsis whitespace-nowrap text-quaternary"
